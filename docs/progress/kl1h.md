@@ -1,10 +1,19 @@
 # 谢守航（kl1h）的进度
 
-最后更新：2026-11-18
-当前任务：`#48` T3-04 声誉查询 / 排行榜 / 每日对账（Sprint 3）
-状态：待 PO / 技术负责人评审
-卡在哪：无；#47 已合并，当前分支已同步其代码
-下一步：PR 通过 CI 与评审后，由 PO / 技术负责人合并；本人不自行合并
+最后更新：2026-11-29
+当前任务：`#66` T4-07 搜索投影 SearchIndexProjector（Sprint 4）；`#77` T4-ENV 环境验证进行中
+状态：`#66` 待评审；`#77` 安装 Docker / WSL2 中
+卡在哪：`#77` 需重启电脑后完成 ngram 全文检索验证
+下一步：`#66` 的 PR 由 PO / 技术负责人合并；`#77` 重启后跑 6 条 SQL 验收；之后做 `#67`
+
+## 2026-11-29
+
+- 完成 #66（T4-07）`SearchIndexProjector` 全部 10 个方法：
+  - `firstTime` 改为真实幂等语义：`processed.markProcessed(e.eventId(), CONSUMER)`，首次返回 `true`。
+  - 9 个监听器逐个实现：提问 `insert`、编辑 `updateText`、回答 `adjustAnswerCount(+1)`、采纳 `markAccepted`、删除问题 `markDeleted`、问题投票 `adjustScore(newValue - oldValue)`、悬赏开启 / 结算 / 关闭 `setBountyOpen`。
+  - 回答的投票与回答删除不碰投影（不影响问题排序），保留 DEBUG 日志并注明原因。
+- 新增 `SearchIndexProjectorTest` **11 个用例** + `fake/DiscoveryTestFixtures`（`RecordingIndex` / `InMemoryProcessed`），覆盖 6 个必测场景与投票 / 悬赏 / 幂等扩展。
+- 验证：`co-discovery-application` **11/11**、`ArchitectureTest` **1/1**，均 `BUILD SUCCESS`。
 
 ## 2026-11-18
 
