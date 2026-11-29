@@ -1,10 +1,21 @@
 # 谢守航（kl1h）的进度
 
-最后更新：2026-11-18
-当前任务：`#48` T3-04 声誉查询 / 排行榜 / 每日对账（Sprint 3）
-状态：待 PO / 技术负责人评审
-卡在哪：无；#47 已合并，当前分支已同步其代码
-下一步：PR 通过 CI 与评审后，由 PO / 技术负责人合并；本人不自行合并
+最后更新：2026-11-29
+当前任务：`#67` T4-08 通知投影 + 通知用例（Sprint 4）；`#77` T4-ENV 环境验证进行中
+状态：`#67` 待评审；`#77` 安装 Docker / WSL2 中
+卡在哪：`#77` 需重启电脑后完成 ngram 全文检索验证
+下一步：`#67` 的 PR 由 PO / 技术负责人合并；`#77` 重启后跑 6 条 SQL 验收
+
+## 2026-11-29
+
+- 完成 #67（T4-08）通知闭环共 13 个方法：
+  - `NotificationProjector` 6 个监听器：回答 → 问题作者、采纳 → 回答者、教师认证 → 回答者、@提及 → 被提及者、悬赏结算 → 获奖者、徽章 → 获得者。
+  - 三条规则落地：自己操作自己不通知；@提醒只提醒被提及者且每条评论最多 5 人（`MentionParser.MAX_MENTIONS`）；昵称查不到时用「某同学」占位。
+  - 幂等用 `notifications.exists(eventId, recipientId)` 判重，与表唯一键 `(source_event_id, recipient_id)` 对齐。
+  - `notify` 统一封装「判重 + `Notification.create` + 落库」，6 个监听器共用。
+  - `NotificationService` 5 个方法：分页列表映射视图、未读数、单条已读（非接收者 `DIS-3001`、不存在 `DIS-4001`）、全部已读返回条数、`toView` 复用。
+- 新增 `NotificationProjectorTest` **11 个用例** + `NotificationServiceTest` **6 个用例** + `fake/NotificationTestFixtures`（内存仓储 + 固定身份目录），覆盖任务卡要求的 10 个必测场景。
+- 验证：`co-discovery-application` **17/17**、`co-discovery-domain` **63/63**、`ArchitectureTest` **1/1**，均 `BUILD SUCCESS`。
 
 ## 2026-11-18
 
