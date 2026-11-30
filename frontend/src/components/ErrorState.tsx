@@ -1,9 +1,10 @@
 /**
  * 请求失败时的兜底 UI：一句原因 + 一个「重试」按钮。
  *
- * <p>与 `ErrorBoundary` 分工不同：`ErrorBoundary` 接的是渲染期抛出的异常（代码 bug），
+ * <p>与 `ErrorBoundary` 分工不同：`ErrorBoundary` 接的是渲染期抛出的异常，
  * 这里接的是数据请求失败（网络断了、后端 500、权限不够这类正常可见的失败）。
- * 后者重试有意义，前者重试只会再崩一次。
+ * 两者的兜底界面都提供重试，区别在重试的语义：这里重试的是「再发一次请求」，
+ * `ErrorBoundary` 那里重试的是「再渲染一次」——脏数据引起的渲染异常重渲染就能恢复。
  */
 export function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (

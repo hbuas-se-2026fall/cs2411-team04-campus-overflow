@@ -11,6 +11,18 @@ const DEFAULT_SIZE = 20;
 const MAX_SIZE = 50;
 
 /**
+ * 页码上限。
+ *
+ * <p>`size` 有 50 的硬上限，`page` 却没有天然的，`?page=999999999` 会先被原样发到后端算一次
+ * 巨大的 offset 再被越界纠正回来——那一次请求是白花的。给个够用的上界（每页 20 条时已是 20 万条数据），
+ * 超出的直接夹到上界，请求仍然合法但不会离谱。
+ */
+const MAX_PAGE = 10_000;
+
+/** 搜索输入的防抖间隔（毫秒）。见下方 `debouncedKeyword` 的说明。 */
+const SEARCH_DEBOUNCE_MS = 300;
+
+/**
  * 从 URL 里读一个正整数，缺失或非法时退回默认值。
  *
  * <p>URL 是用户可直接编辑的输入源，`?page=abc`、`?page=-3`、`?size=9999` 都必须夹到合法范围，
@@ -26,12 +38,15 @@ export function QuestionListPage() {
   const { me } = useAuth();
   // page 与 size 放 URL（#63 卡面要求）：刷新、分享链接、浏览器前进后退都能复原同一页
   const [searchParams, setSearchParams] = useSearchParams();
-  const page = positiveInt(searchParams.get('page'), 1);
+  const page = positiveInt(searchParams.get('page'), 1, MAX_PAGE);
   const size = positiveInt(searchParams.get('size'), DEFAULT_SIZE, MAX_SIZE);
 
   const [data, setData] = useState<Page<QuestionSummary | SearchResult> | null>(null);
   const [tags, setTags] = useState<{ name: string; questionCount: number }[]>([]);
   const [keyword, setKeyword] = useState('');
+  // 真正参与请求的关键词。输入框每敲一下只改 keyword，300ms 后才同步到这里触发请求：
+  // 否则打「红黑树」三个字会连发三次请求，中间的「红」「红黑」结果还会盖掉最终结果
+  const [debouncedKeyword, setDebouncedKeyword] = useState('');
   const [activeTag, setActiveTag] = useState<string | undefined>();
   const [sort, setSort] = useState('newest');
   const [unanswered, setUnanswered] = useState(false);
@@ -45,12 +60,18 @@ export function QuestionListPage() {
   }, []);
 
   useEffect(() => {
+    const timer = setTimeout(() => setDebouncedKeyword(keyword), SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [keyword]);
+
+  useEffect(() => {
     // 切页/换筛选时上一次请求可能还在路上，回来晚了就会用旧结果覆盖新结果
     let alive = true;
     setLoading(true);
-    const searching = keyword.trim() !== '' || activeTag || unanswered || sort !== 'newest';
+    const searching =
+      debouncedKeyword.trim() !== '' || activeTag || unanswered || sort !== 'newest';
     const promise = searching
-      ? api.search(keyword.trim(), { tag: activeTag, sort, unanswered, page, size })
+      ? api.search(debouncedKeyword.trim(), { tag: activeTag, sort, unanswered, page, size })
       : api.questions(page, size);
     promise
       .then((result) => {
@@ -76,7 +97,17 @@ export function QuestionListPage() {
     return () => {
       alive = false;
     };
-  }, [page, size, keyword, activeTag, sort, unanswered, reloadKey, searchParams, setSearchParams]);
+  }, [
+    page,
+    size,
+    debouncedKeyword,
+    activeTag,
+    sort,
+    unanswered,
+    reloadKey,
+    searchParams,
+    setSearchParams,
+  ]);
 
   /** 写回页码，同时把 size 一起落进 URL，保证刷新后条件完整。 */
   const goPage = (target: number) => {
@@ -97,7 +128,16 @@ export function QuestionListPage() {
     if (page !== 1) goPage(1);
   };
 
+  /** 重试 = 先清掉错误块，再让加载 effect 重跑；只递增 key 的话错误块会原样停着，看着像按钮失灵。 */
+  const retry = () => {
+    setError('');
+    setReloadKey((k) => k + 1);
+  };
+
   const totalPages = data ? Math.max(1, Math.ceil(data.total / data.size)) : 1;
+  // 骨架屏只用于「还没有任何数据」的首次加载。已经有列表时再切页/改筛选只让旧列表留着，
+  // 否则每敲一个字符列表都会消失再出现一次，比她想要的「加载中反馈」更打扰
+  const showSkeleton = loading && data === null;
 
   return (
     <div className="layout">
@@ -127,8 +167,8 @@ export function QuestionListPage() {
         )}
 
         {error ? (
-          <ErrorState message={error} onRetry={() => setReloadKey((k) => k + 1)} />
-        ) : loading ? (
+          <ErrorState message={error} onRetry={retry} />
+        ) : showSkeleton ? (
           <SkeletonList items={5} />
         ) : (
           <>

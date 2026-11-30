@@ -49,13 +49,19 @@ export function ReputationPage() {
     return () => { alive = false; };
   }, [userId, reloadKey]);
 
+  /** 重试 = 先清掉错误块再让加载 effect 重跑；只递增 key 的话错误块会原样停着，看着像按钮失灵。 */
+  const retry = () => {
+    setError('');
+    setReloadKey((k) => k + 1);
+  };
+
   // 非法 id 是调用方的错，重试多少次都一样，所以不给重试按钮
   if (error) {
     return (
       <div className="form-page">
         <ErrorState
           message={error}
-          onRetry={Number.isInteger(userId) && userId > 0 ? () => setReloadKey((k) => k + 1) : undefined}
+          onRetry={Number.isInteger(userId) && userId > 0 ? retry : undefined}
         />
       </div>
     );

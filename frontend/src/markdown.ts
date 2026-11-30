@@ -36,28 +36,45 @@ function escapeHtml(value: string): string {
 }
 
 /**
+ * 解析相对地址用的基地址。
+ *
+ * <p>它只参与协议判定，**不参与最终输出**——渲染结果里出现的始终是用户写的那个地址。
+ * 用一个固定的站内占位地址而不是 `window.location.href`，是为了让这段逻辑能脱离浏览器测：
+ * `markdown.test.ts` 在 node 环境下跑，不需要 jsdom 就能覆盖协议白名单。
+ */
+const RESOLVE_BASE = 'https://campus-overflow.local/';
+const BASE_ORIGIN = new URL(RESOLVE_BASE).origin;
+
+/**
  * URL 白名单校验：返回可安全放进 `href`/`src` 的地址，不安全返回 null。
  *
  * <p>为什么不直接用 marked：v18 把 `sanitize` 选项整个删掉了（`sanitize`/`mangle`/`headerIds`/`baseUrl`
  * 在 18 里都不存在），默认 `link` 渲染器只对 href 做 `encodeURI`，实测 `[x](javascript:alert(1))`
  * 与大小写混写的 `JaVaScRiPt:` 都能原样穿透。所以协议判断必须自己写。
  *
- * <p>用 `new URL(value, location.href)` 而不是正则匹配前缀：`java\tscript:`、`jav&#x61;script:` 这类
- * 靠插入空白/实体绕过的写法，正则很难穷举，而 URL 解析器会按规范先做规范化再取协议。
- * 相对路径与哈希锚点不携带协议，直接放行。
+ * <p>用 `new URL()` 而不是正则匹配前缀：`java\tscript:`、`jav&#x61;script:` 这类靠插入空白/实体
+ * 绕过的写法，正则很难穷举，而 URL 解析器会按 WHATWG 规范先剥离 tab/换行再做规范化，
+ * 因此 `java\tscript:` 会统一收敛成 `javascript:` 被拦下。
+ *
+ * <p>站内路径（`/`、`#` 开头）同样走一次解析并比对 origin，而不是直接放行：
+ * `//evil.com/x` 与 `/\evil.com` 这类协议相对写法浏览器会补上当前协议指向外部主机，
+ * 光看首字符是 `/` 就放行等于给 UGC 开了一条塞外链的口子。
  */
 function safeUrl(raw: string | null | undefined): string | null {
   if (!raw) return null;
   const value = raw.trim();
   if (!value) return null;
-  if (value.startsWith('/') || value.startsWith('#')) return value;
-  let protocol: string;
+  let resolved: URL;
   try {
-    protocol = new URL(value, window.location.href).protocol.toLowerCase();
+    resolved = new URL(value, RESOLVE_BASE);
   } catch {
     return null;
   }
-  return SAFE_PROTOCOLS.has(protocol) ? value : null;
+  // 以 / 或 # 开头、且解析后仍停在站内 origin 的，才算合法的站内路径/锚点
+  if (value.startsWith('/') || value.startsWith('#')) {
+    return resolved.origin === BASE_ORIGIN ? value : null;
+  }
+  return SAFE_PROTOCOLS.has(resolved.protocol.toLowerCase()) ? value : null;
 }
 
 const marked = new Marked({
@@ -96,7 +113,10 @@ const marked = new Marked({
       // 危险协议降级成纯文本：链接的文字还在、只是点不动，用户能看出这里原本有个链接
       if (safe === null) return inner;
       const titleAttr = title ? ` title="${escapeHtml(title)}"` : '';
-      return `<a href="${escapeHtml(safe)}"${titleAttr}>${inner}</a>`;
+      // rel 三个值各有用途：nofollow 告诉搜索引擎别把这些 UGC 链接当推荐；
+      // noopener 防 window.opener 劫持（以后若加 target=_blank 就已经是安全的）；
+      // ugc 是 Google 对用户生成内容的标记，站内链接同样带上不会有副作用。
+      return `<a href="${escapeHtml(safe)}" rel="nofollow noopener ugc"${titleAttr}>${inner}</a>`;
     },
 
     image({ href, title, text }: Tokens.Image) {

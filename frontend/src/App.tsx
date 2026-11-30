@@ -1,17 +1,25 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './auth';
 import { api } from './api';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { QuestionListPage } from './pages/QuestionListPage';
 import { QuestionDetailPage } from './pages/QuestionDetailPage';
-import { AskPage } from './pages/AskPage';
 import { LoginPage } from './pages/LoginPage';
 import { LeaderboardPage } from './pages/LeaderboardPage';
 import { NotificationsPage } from './pages/NotificationsPage';
 import { ReputationPage } from './pages/ReputationPage';
 import { AdminPage } from './pages/AdminPage';
 import { ProfilePage } from './pages/ProfilePage';
+
+/**
+ * 提问页懒加载。
+ *
+ * <p>`AskPage` 静态引入 `MarkdownPreview` → `markdown.ts` → `marked` + 8 个 highlight.js 语言，
+ * 合计约 115 kB（gzip 约 60 kB）。而它只在 `/ask` 用到，列表页才是访问量最大的一页——
+ * 让从不提问的用户也为它付首屏代价不划算。拆出去后主 chunk 回到 190 kB 左右。
+ */
+const AskPage = lazy(() => import('./pages/AskPage').then((m) => ({ default: m.AskPage })));
 
 function Header() {
   const { me, logout } = useAuth();
@@ -80,17 +88,21 @@ function RoutedErrorBoundary() {
   const location = useLocation();
   return (
     <ErrorBoundary resetKey={location.pathname}>
-      <Routes>
-        <Route path="/" element={<QuestionListPage />} />
-        <Route path="/questions/:id" element={<QuestionDetailPage />} />
-        <Route path="/ask" element={<RequireAuth><AskPage /></RequireAuth>} />
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/leaderboard" element={<LeaderboardPage />} />
-        <Route path="/users/:id" element={<ReputationPage />} />
-        <Route path="/notifications" element={<RequireAuth><NotificationsPage /></RequireAuth>} />
-        <Route path="/admin" element={<RequireAuth><AdminPage /></RequireAuth>} />
-        <Route path="/profile" element={<RequireAuth><ProfilePage /></RequireAuth>} />
-      </Routes>
+      {/* Suspense 只兜懒加载 chunk 的下载间隙。这里用一行文字而不是骨架屏：
+          chunk 命中 HTTP 缓存时几乎瞬间完成，插一段骨架反而会闪一下 */}
+      <Suspense fallback={<p className="muted">加载中…</p>}>
+        <Routes>
+          <Route path="/" element={<QuestionListPage />} />
+          <Route path="/questions/:id" element={<QuestionDetailPage />} />
+          <Route path="/ask" element={<RequireAuth><AskPage /></RequireAuth>} />
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/leaderboard" element={<LeaderboardPage />} />
+          <Route path="/users/:id" element={<ReputationPage />} />
+          <Route path="/notifications" element={<RequireAuth><NotificationsPage /></RequireAuth>} />
+          <Route path="/admin" element={<RequireAuth><AdminPage /></RequireAuth>} />
+          <Route path="/profile" element={<RequireAuth><ProfilePage /></RequireAuth>} />
+        </Routes>
+      </Suspense>
     </ErrorBoundary>
   );
 }

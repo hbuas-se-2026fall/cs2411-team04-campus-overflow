@@ -4,7 +4,6 @@ import { api, describeError } from '../api';
 import { useAuth } from '../auth';
 import { ErrorState } from '../components/ErrorState';
 import { Skeleton } from '../components/Skeleton';
-import { highlightCodeBlocks } from '../markdown';
 import type { QuestionDetail } from '../types';
 
 export function QuestionDetailPage() {
@@ -36,14 +35,34 @@ export function QuestionDetailPage() {
 
   // 后端下发的 bodyHtml 里已有 <pre><code class="language-x">，这里只补前端着色。
   // 依赖 q：首次拿到数据、投票后重新拉取、新增回答都要重新着色。
+  //
+  // 动态 import 而不是顶层 import：`markdown.ts` 连带 marked + highlight.js 约 115 kB，
+  // 只有正文里真有代码块的页面才需要它。放顶层的话列表页（访问量最大）也要为首屏付这笔钱。
+  // 失败时静默降级——没有着色不影响阅读，不值得为它弹错误。
   useEffect(() => {
-    if (bodyRef.current) highlightCodeBlocks(bodyRef.current);
+    if (!q || !bodyRef.current) return;
+    const root = bodyRef.current;
+    let alive = true;
+    import('../markdown')
+      .then(({ highlightCodeBlocks }) => {
+        if (alive) highlightCodeBlocks(root);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
   }, [q]);
 
   const act = (fn: () => Promise<unknown>) => fn().then(load).catch((e) => setError(describeError(e)));
 
+  /** 重试 = 先清掉错误块再让加载 effect 重跑；只递增 key 的话错误块会原样停着，看着像按钮失灵。 */
+  const retry = () => {
+    setError('');
+    setReloadKey((k) => k + 1);
+  };
+
   if (!q) {
-    if (error) return <ErrorState message={error} onRetry={() => setReloadKey((k) => k + 1)} />;
+    if (error) return <ErrorState message={error} onRetry={retry} />;
     if (!loading && !error) return <p className="muted">没有找到这个问题。</p>;
     return (
       <div className="skeleton-page">
