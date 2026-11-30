@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { BrowserRouter, Link, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
+import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './auth';
 import { api } from './api';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { QuestionListPage } from './pages/QuestionListPage';
 import { QuestionDetailPage } from './pages/QuestionDetailPage';
 import { AskPage } from './pages/AskPage';
@@ -61,19 +62,35 @@ export function App() {
       <AuthProvider>
         <Header />
         <main>
-          <Routes>
-            <Route path="/" element={<QuestionListPage />} />
-            <Route path="/questions/:id" element={<QuestionDetailPage />} />
-            <Route path="/ask" element={<RequireAuth><AskPage /></RequireAuth>} />
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/leaderboard" element={<LeaderboardPage />} />
-            <Route path="/users/:id" element={<ReputationPage />} />
-            <Route path="/notifications" element={<RequireAuth><NotificationsPage /></RequireAuth>} />
-            <Route path="/admin" element={<RequireAuth><AdminPage /></RequireAuth>} />
-            <Route path="/profile" element={<RequireAuth><ProfilePage /></RequireAuth>} />
-          </Routes>
+          {/* 包在 Routes 外层：任一页面渲染期抛异常都被兜住，不会整页白屏 */}
+          <RoutedErrorBoundary />
         </main>
       </AuthProvider>
     </BrowserRouter>
+  );
+}
+
+/**
+ * 路由层的错误边界。
+ *
+ * <p>`resetKey` 用当前路径：用户从出错页面点到别的路由（例如从详情页点回列表）时自动复位，
+ * 否则错误状态会一直粘着，看起来像整个站点都坏了。
+ */
+function RoutedErrorBoundary() {
+  const location = useLocation();
+  return (
+    <ErrorBoundary resetKey={location.pathname}>
+      <Routes>
+        <Route path="/" element={<QuestionListPage />} />
+        <Route path="/questions/:id" element={<QuestionDetailPage />} />
+        <Route path="/ask" element={<RequireAuth><AskPage /></RequireAuth>} />
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/leaderboard" element={<LeaderboardPage />} />
+        <Route path="/users/:id" element={<ReputationPage />} />
+        <Route path="/notifications" element={<RequireAuth><NotificationsPage /></RequireAuth>} />
+        <Route path="/admin" element={<RequireAuth><AdminPage /></RequireAuth>} />
+        <Route path="/profile" element={<RequireAuth><ProfilePage /></RequireAuth>} />
+      </Routes>
+    </ErrorBoundary>
   );
 }

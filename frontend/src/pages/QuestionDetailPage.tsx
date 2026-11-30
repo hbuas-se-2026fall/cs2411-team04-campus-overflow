@@ -1,7 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { api } from '../api';
+import { api, describeError } from '../api';
 import { useAuth } from '../auth';
+import { ErrorState } from '../components/ErrorState';
+import { Skeleton } from '../components/Skeleton';
+import { highlightCodeBlocks } from '../markdown';
 import type { QuestionDetail } from '../types';
 
 export function QuestionDetailPage() {
@@ -12,26 +15,52 @@ export function QuestionDetailPage() {
   const [q, setQ] = useState<QuestionDetail | null>(null);
   const [related, setRelated] = useState<{ id: number; title: string }[]>([]);
   const [draft, setDraft] = useState('');
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  // 递增即重跑加载 effect，「重试」按钮靠它重新发请求
+  const [reloadKey, setReloadKey] = useState(0);
+  const bodyRef = useRef<HTMLElement | null>(null);
 
   const load = useCallback(() => {
-    api.question(questionId).then(setQ).catch((e) => setError(e.message));
+    setLoading(true);
+    return api.question(questionId)
+      .then((detail) => { setQ(detail); setError(''); })
+      .catch((e) => setError(describeError(e)))
+      .finally(() => setLoading(false));
   }, [questionId]);
 
   useEffect(() => {
     load();
     api.related(questionId).then(setRelated).catch(() => undefined);
-  }, [load, questionId]);
+  }, [load, questionId, reloadKey]);
 
-  const act = (fn: () => Promise<unknown>) => fn().then(load).catch((e) => setError(e.message));
+  // 后端下发的 bodyHtml 里已有 <pre><code class="language-x">，这里只补前端着色。
+  // 依赖 q：首次拿到数据、投票后重新拉取、新增回答都要重新着色。
+  useEffect(() => {
+    if (bodyRef.current) highlightCodeBlocks(bodyRef.current);
+  }, [q]);
 
-  if (!q) return <p className="muted">{error || '加载中…'}</p>;
+  const act = (fn: () => Promise<unknown>) => fn().then(load).catch((e) => setError(describeError(e)));
+
+  if (!q) {
+    if (error) return <ErrorState message={error} onRetry={() => setReloadKey((k) => k + 1)} />;
+    if (!loading && !error) return <p className="muted">没有找到这个问题。</p>;
+    return (
+      <div className="skeleton-page">
+        <Skeleton lines={1} />
+        <Skeleton lines={1} />
+        <Skeleton lines={6} />
+        <Skeleton lines={4} />
+        <Skeleton lines={4} />
+      </div>
+    );
+  }
 
   const canManage = q.permissions.canManage;
 
   return (
     <div className="layout">
-      <article>
+      <article ref={bodyRef}>
         <h1>{q.title}</h1>
         <p className="muted">
           {q.author.displayName} · {new Date(q.createdAt).toLocaleString('zh-CN')} · {q.viewCount} 次浏览

@@ -1,16 +1,30 @@
 # 代一鸣（qwerbnmv）的进度
 
-最后更新：2026-11-28
-当前任务：`#64` T4-05 前端页面补齐：管理页 + 个人资料页（批次 4）
+最后更新：2026-11-30
+当前任务：`#63` T4-04 前端体验升级：分页 / 骨架屏 / 错误重试 / Markdown 预览（批次 4）
 状态：待评审
 卡在哪：无
 下一步：
-- `#64` 的 PR 等 PO Approve 后合并
-- 合并后转 `#63` T4-04 前端体验升级（分页 / 骨架屏 / 重试 / Markdown）
-- Sprint 4 用户名下剩余：`#61`（等 kl1h 的 `#66`/`#67` 解除阻塞）、`#65`（卡面写明时间紧可整卡不做）
-- 当前测试基线：`co-identity-domain` **17 个测试全绿**、`co-identity-application` **22 个测试全绿**（`AdminUserServiceDisableTest` 9 + `UserCommandServiceUpdateProfileTest` 13）；`ArchitectureTest` 1/1
+- `#63` 的 PR 等评审后合并
+- 合并后按 Sprint 4 剩余推进：`#61`（等 kl1h 的 `#66`/`#67` 解除阻塞）、`#65`（卡面写明时间紧可整卡不做）
+- 当前测试基线：`co-identity-domain` **17 个测试全绿**、`co-identity-application` **22 个测试全绿**（`AdminUserServiceDisableTest` 9 + `UserCommandServiceUpdateProfileTest` 13）；`ArchitectureTest` 1/1；前端 `tsc --noEmit` 与 `vite build` 均 exit=0
 
 ## 已完成
+
+- **2026-11-30**：`#63` 前端体验升级：分页 / 骨架屏 / 错误重试 / Markdown 预览（PB-42）
+  - **分页的 `page`/`size` 放 URL 而不是组件 state**：卡面要求「刷新不丢」，state 做不到；顺带解决分享链接与浏览器前进后退。`positiveInt()` 把 URL 值夹到合法范围（`?page=abc`、`?page=-3`、`?size=9999` 都要夹住，否则要么 400 要么一次拉几百条），上限 `MAX_SIZE = 50` 与后端 `PageRequest` 对齐
+  - **页码越界要主动纠正**：用户在 `?page=3` 时勾选「仅看未回答」结果只剩 1 页，停在 3 会看到空白。加载完成后 `page > totalPages` 就用 `setSearchParams(..., { replace: true })` 回退到最后一页；用 `replace` 是为了不把纠正动作塞进历史记录，否则按返回键会在两个页码间来回弹
+  - **改筛选条件时回第 1 页**（`changeFilter`）：不重置的话，停在第 3 页改筛选很可能直接落到空列表，看起来像筛选没生效
+  - **`ErrorState` 与 `ErrorBoundary` 分成两个组件**而不是一个：前者接请求失败（重试有意义），后者接渲染期异常（重试只会再崩一次，所以兜底界面不给重试按钮）。重试实现用递增 `reloadKey` 让加载 effect 重跑，比把请求逻辑抽成 callback 改动更小、也不会漏依赖
+  - **`ErrorBoundary` 的 `resetKey` 用 `location.pathname`**：用户从出错页面点到别的路由时自动复位，否则错误状态会一直粘着，看起来像整个站点都坏了
+  - **marked 18 已移除 `sanitize` 选项**（`sanitize`/`mangle`/`headerIds`/`baseUrl` 全删了），卡面建议的「用 marked 的 sanitize」在这个版本不可用。实测默认 renderer 有三个穿透：`<script>` 原样输出、`[x](javascript:...)` 原样成 href、`[x](JaVaScRiPt:...)` 大小写混写同样穿透。必须自己覆盖 `renderer.html`（转义原始 HTML）、`renderer.link` 与 `renderer.image`（协议白名单）
+  - **`safeUrl()` 用 `new URL()` 解析而不是正则匹配协议前缀**：`java\tscript:`、`jav&#x61;script:` 这类变体用正则很难穷举，浏览器的 URL 解析器才是权威。白名单 `http:`/`https:`/`mailto:`，另放行 `/` 与 `#` 开头的站内地址
+  - **`highlightCodeBlocks()` 先查 `dataset.highlighted` 再动手**：`main.tsx` 开着 `React.StrictMode`，effect 会双跑。hljs 自己也会拦，但它只打一行 `console.log`，自己判更干净
+  - **详情页的 `bodyHtml` 不重复渲染**（后端 commonmark + OWASP Sanitizer 已渲染过），只用 `useEffect` 给 `pre code` 补前端着色；本卡只处理「用户输入时的预览」
+  - **`highlight.js` 用 `lib/core` + 按需注册 8 种语言**，而不是 `lib/index.js` 全量（190+ 语言）。打包 303.70 kB / gzip 97.60 kB，主题复用包内自带的 `github.css`（不算新增依赖）
+  - **依赖恰好 2 个**：`marked ^18.3.0` + `highlight.js ^11.12.0`，卡面上限；`package-lock.json` 同步提交
+  - 自查：17 个 Markdown 净化用例全部通过（含 `javascript:`、大小写混写、`data:`、`<script>`、`<img onerror>`、未知语言代码块转义），并在浏览器里端到端确认三个 XSS payload 均未执行、DOM 无危险节点
+  - 验证：`tsc --noEmit` exit=0；`vite build` exit=0（62 modules，`index-CzpxN9Bi.js` 303.70 kB │ gzip 97.60 kB，`built in 918ms`）
 
 - **2026-11-28**：`#64` 前端页面补齐：管理页 + 个人资料页（PB-47 / PB-41）
   - **后端 `PUT /api/v1/auth/me` 的路径选 `/auth/me` 而非 `/users/{id}`**：URL 里不带用户 id，方法签名也就没有「改谁」这个参数，从接口层面杜绝越权改他人资料，不需要再写一遍「id 是不是你自己」的校验

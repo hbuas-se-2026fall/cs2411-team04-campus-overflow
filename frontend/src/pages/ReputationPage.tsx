@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api, ApiError } from '../api';
+import { ErrorState } from '../components/ErrorState';
+import { Skeleton } from '../components/Skeleton';
 import type { LedgerEntry, ReputationProfile } from '../types';
 
 /** 声誉档案页：/users/:id —— 声誉值、徽章人人可见；悬赏积分与流水仅本人/管理员可见。 */
@@ -11,6 +13,8 @@ export function ReputationPage() {
   const [ledger, setLedger] = useState<LedgerEntry[]>([]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  // 递增即重跑加载 effect，「重试」按钮靠它重新发请求
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     if (!Number.isInteger(userId) || userId <= 0) {
@@ -43,10 +47,28 @@ export function ReputationPage() {
       .finally(() => { if (alive) setLoading(false); });
 
     return () => { alive = false; };
-  }, [userId]);
+  }, [userId, reloadKey]);
 
-  if (loading) return <p className="muted">加载中…</p>;
-  if (error) return <p className="error">{error}</p>;
+  // 非法 id 是调用方的错，重试多少次都一样，所以不给重试按钮
+  if (error) {
+    return (
+      <div className="form-page">
+        <ErrorState
+          message={error}
+          onRetry={Number.isInteger(userId) && userId > 0 ? () => setReloadKey((k) => k + 1) : undefined}
+        />
+      </div>
+    );
+  }
+  if (loading) {
+    return (
+      <div className="form-page skeleton-page">
+        <Skeleton lines={2} />
+        <Skeleton lines={3} />
+        <Skeleton lines={3} />
+      </div>
+    );
+  }
   if (!profile) return <p className="muted">暂无数据。</p>;
 
   const pointsVisible = profile.availablePoints != null;
