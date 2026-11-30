@@ -1,10 +1,18 @@
 # 谢守航（kl1h）的进度
 
-最后更新：2026-11-18
-当前任务：`#48` T3-04 声誉查询 / 排行榜 / 每日对账（Sprint 3）
+最后更新：2026-11-30
+当前任务：`#77` T4-ENV Docker 环境统一 + 中文全文检索地基验证（Sprint 4）
 状态：待 PO / 技术负责人评审
-卡在哪：无；#47 已合并，当前分支已同步其代码
+卡在哪：无；本机运行时验收已通过，等待 PR CI 与评审
 下一步：PR 通过 CI 与评审后，由 PO / 技术负责人合并；本人不自行合并
+
+## 2026-11-30
+
+- 完成 #77 本机环境验收：修复 WSL 安装，使用 Docker Desktop 4.100.1 / Engine 29.9.3（WSL2）启动 MySQL 8.0.39 与 Redis 7-alpine。
+- 从干净 Compose 数据卷复验：`hello-world` 成功，MySQL / Redis 均 healthy；`ngram_token_size=2`、`innodb_ft_enable_stopword=OFF`，`ft_doc(title, body_text)` 为 FULLTEXT。
+- 中文全文检索实测：双字“跳表”命中 `question_id=999999`，单字“表”和不存在关键词“量子计算”均零行；测试数据清理成功，relevance 为 **0.1812381148338318**。
+- 任务卡示例字段 `tags/updated_at` 与真实表结构不一致，测试数据改用迁移中的 `tag_count/last_activity_at`，检索语义不变；relevance 阶段增加一条不相关对照文档并在查询后删除。
+- 证据保存至 `docs/交付记录/kl1h/T4-ENV-docker-env/`：4 张真实 PowerShell 窗口 PNG 与完整终端输出；未修改任何 `.java`、既有测试或断言。
 
 ## 2026-11-18
 
