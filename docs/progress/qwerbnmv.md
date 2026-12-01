@@ -1,15 +1,30 @@
 # 代一鸣（qwerbnmv）的进度
 
-最后更新：2026-11-30
-当前任务：`#63` T4-04 前端体验升级：分页 / 骨架屏 / 错误重试 / Markdown 预览（批次 4）
-状态：待评审
-卡在哪：无
+最后更新：2026-12-01
+当前任务：`#61` T4-02 Discovery 查询用例（search / related）（批次 4）
+状态：进行中（第 1、2 部分完成；第 3 部分被 `#66`/`#67` 阻塞）
+卡在哪：`#61` 的第 3 部分「投影幂等测试」需要 `SearchIndexProjector` / `NotificationProjector` 有真实实现，而这两个类目前仍是 `TODO(S3)` 空实现，对应的 `kl1h` PR **#93**（`#66`）与 **#94**（`#67`）尚未合并（截至 2026-12-01 仍 OPEN，已开 40+ 小时）。这两个 PR 各自新建了 `SearchIndexProjectorTest` / `NotificationProjectorTest` 与 `fake/DiscoveryTestFixtures.java` / `fake/NotificationTestFixtures.java`，若由我再写一份必然文件级冲突，因此第 3 部分留待它们合并后处理。
 下一步：
-- `#63` 的 PR 等评审后合并
-- 合并后按 Sprint 4 剩余推进：`#61`（等 kl1h 的 `#66`/`#67` 解除阻塞）、`#65`（卡面写明时间紧可整卡不做）
-- 当前测试基线：`co-identity-domain` **17 个测试全绿**、`co-identity-application` **22 个测试全绿**（`AdminUserServiceDisableTest` 9 + `UserCommandServiceUpdateProfileTest` 13）；`ArchitectureTest` 1/1；前端 `tsc --noEmit`、`vitest run`（29 passed）、`vite build` 均 exit=0
+- `#61` 的 PR 等评审后合并
+- `#66`/`#67` 合并后补第 3 部分投影幂等测试（或确认 `#93`/`#94` 已覆盖并只补遗漏场景）
+- `#65`（卡面写明时间紧可整卡不做）
+- 当前测试基线：`co-discovery-domain` **63 个测试全绿**、`co-discovery-application` **22 个测试全绿**（`DiscoveryQueryServiceTest` 7 + `RelatedQuestionServiceTest` 10 + `SearchResultViewTest` 5）；`co-identity-domain` **17 个**、`co-identity-application` **22 个**；`ArchitectureTest` 1/1；前端 `tsc --noEmit`、`vitest run`（29 passed）、`vite build` 均 exit=0
 
 ## 已完成
+
+- **2026-12-01**：`#61` T4-02 Discovery 查询用例：搜索与相关问题推荐（PB-39）
+  - **作者信息用 `findUsers` 批量取，不用 `findUser` 逐条查**：一页 20 条命中就是 20 次查询，是教科书级的 N+1。`authorIds()` 用 `LinkedHashSet` 而不是 `HashSet` 去重——去重是为了让 `IN (...)` 的参数列表不重复，用 `LinkedHashSet` 是为了让生成的 SQL 参数顺序稳定，出问题时能对着日志复现。测试里用 `findUsersCalls` 记录每次批量查询收到的 id 集合，直接断言「3 条命中只查 1 次、且 id 是去重后的 `[10, 11]`」
+  - **作者不存在时给「已注销用户」占位，不让整条搜索结果消失**：`SearchResultView.Author.of(id, null)` 返回 `(id, "已注销用户", "STUDENT", false)`。文案刻意与 `co-qa` 的 `AuthorView.of` 完全一致——两个上下文各写一份映射，若各自演化，同一个已注销用户会在「问题详情」和「搜索结果」里显示成两种说法。这条约定单独用 `SearchResultViewTest` 钉住，改文案时至少有一处会红。注意占位仍保留真实 id（不是 0），前端可能用它做跳转
+  - **`related` 的候选放大倍数 `CANDIDATE_MULTIPLIER = 2`**：端口 `findCandidatesSharingTags` 返回的是数据库能算的粗略序（共享标签数降序），而 `RelatedQuestionPolicy.rank` 还要按 Jaccard、得分、已采纳三级排序。若端口只给 `limit` 条，排序阶段没有换手余量——一个标签高度重合但得分低的问题会把真正该推荐的挤出候选集
+  - **`limit * 2` 必须防溢出**：`limit` 接近 `Integer.MAX_VALUE` 时直接相乘会溢出成负数，端口层拿到负数很可能拼出 `LIMIT -2` 这类非法 SQL。`candidateLimit()` 在乘法前先判 `limit > Integer.MAX_VALUE / CANDIDATE_MULTIPLIER`，溢出时夹到 `Integer.MAX_VALUE`。有专门用例 `relatedDoesNotOverflowCandidateLimit`
+  - **`limit <= 0` 返回空列表而不是抛异常**：REST 层的 `limit` 查询参数传 0 或负数属于「不要结果」，不是参数错误。同时这个短路发生在查端口之前——`relatedRespectsNonPositiveLimit` 断言 `tagQueries` 与 `candidateLimits` 都是空的，即一次查询都没发
+  - **标签为空时短路**：没有标签的问题谈不上「标签相似度」，直接返回空列表，不继续查候选（`relatedReturnsEmptyForUnknownQuestion` 断言 `candidateLimits` 为空）
+  - **空命中时不查 Identity**：`search` 在 `hits.items().isEmpty()` 时直接 `PageResult.empty(page, size)`，省一次无意义的 `findUsers` 往返
+  - **`total` 透传端口值而不是用本页条数**：`searchKeepsTotalFromPort` 用「本页 2 条、总数 57」验证 `total` 与 `totalPages()`（29）不被本页长度覆盖，否则前端分页条会以为只有 1 页
+  - **测试替身文件命名为 `QueryTestFixtures` 而不是 `DiscoveryTestFixtures`**：`#93` 已经新建了同路径的 `fake/DiscoveryTestFixtures.java`（内含 `RecordingIndex` 与 `InMemoryProcessed`），同包同名类无法共存。改名后两个 PR 互不冲突，且我的替身专注读路径（`StubSearchPort` / `StubSearchIndex` / `StubIdentity`），职责也不重叠
+  - **替身里写方法记成列表而不是抛异常**：`StubSearchIndex` 的 7 个写方法一律往 `unexpectedWrites` 里追加方法名。抛异常会掩盖「到底调了几次」这个信息，记成列表则能在断言里同时看清「调了没有」和「调了几次」
+  - **第 3 部分（投影幂等测试）为什么没做**：卡面要求「若 `T4-07`/`T4-08` 尚未合并，这部分测试可先写骨架并标注依赖，但不能删掉或跳过」。但 `#93`/`#94` 各自已经写了 `SearchIndexProjectorTest`（11 个用例，含 `duplicateEventIsIgnored`）与 `NotificationProjectorTest`（11 个），且它们修改的正是 `SearchIndexProjector`/`NotificationProjector` 与各自的 fake。我再写一份只能造出文件级冲突，合并顺序会变成「谁的 fake 覆盖谁」。因此本卡只做第 1、2 部分，第 3 部分等 `#93`/`#94` 合并后单独补（已在 PR 描述与本文件「卡在哪」写明）
+  - 验证：`mvn -B -o -f backend/pom.xml test -pl co-discovery/co-discovery-application -am` → `co-shared-kernel` 2 / `co-discovery-domain` 63 / `co-discovery-application` **22**（7 + 10 + 5），全 0 Failures 0 Errors，BUILD SUCCESS；`ArchitectureTest` 1/1（`Time elapsed: 4.118 s`）
 
 - **2026-11-30**：`#63` 前端体验升级：分页 / 骨架屏 / 错误重试 / Markdown 预览（PB-42）
   - **分页的 `page`/`size` 放 URL 而不是组件 state**：卡面要求「刷新不丢」，state 做不到；顺带解决分享链接与浏览器前进后退。`positiveInt()` 把 URL 值夹到合法范围（`?page=abc`、`?page=-3`、`?size=9999` 都要夹住，否则要么 400 要么一次拉几百条），上限 `MAX_SIZE = 50` 与后端 `PageRequest` 对齐；`page` 另有 `MAX_PAGE = 10_000` 的上界，否则 `?page=999999999` 会先原样打到后端算一次巨大 offset 再被越界纠正，那一次请求白花
