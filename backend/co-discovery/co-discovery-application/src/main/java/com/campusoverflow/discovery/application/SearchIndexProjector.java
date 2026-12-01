@@ -87,8 +87,9 @@ public class SearchIndexProjector {
             return;
         }
         if (!TARGET_QUESTION.equals(e.targetType())) {
-            // 回答被删除时问题仍应被搜到：问题本身的正文与得分不受影响。
-            log.debug("跳过回答删除事件的索引变更 event={}", e.eventId());
+            // 回答被删除时问题仍应被搜到，但回答计数要减 1：
+            // 「未回答」筛选（answer_count = 0）与 HOT 排序（answer_count DESC）都依赖它。
+            index.adjustAnswerCount(e.questionId(), -1, e.occurredAt());
             return;
         }
         index.markDeleted(e.targetId());

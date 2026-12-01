@@ -110,6 +110,17 @@ class SearchIndexProjectorTest {
     }
 
     @Test
+    @DisplayName("删除回答：问题的回答数 -1，问题本身仍可被搜到")
+    void deletedAnswerDecrementsAnswerCount() {
+        projector.on(answer("e-answer"));
+        projector.on(deleted("e-delete-answer", "ANSWER"));
+
+        assertThat(index.countAdjusts).extracting(a -> a.delta()).containsExactly(1, -1);
+        assertThat(index.countAdjusts).allSatisfy(a -> assertThat(a.questionId()).isEqualTo(QUESTION_ID));
+        assertThat(index.deleted).isEmpty();
+    }
+
+    @Test
     @DisplayName("幂等：同一 eventId 投递两次只写一次投影")
     void duplicateEventIsIgnored() {
         projector.on(posted("e-post"));
@@ -182,7 +193,10 @@ class SearchIndexProjectorTest {
     }
 
     private static ContentDeletedEvent deleted(String eventId, String targetType) {
-        return new ContentDeletedEvent(eventId, NOW, targetType, QUESTION_ID, QUESTION_ID);
+        // 删除回答时 targetId 是回答 id、questionId 是被删回答所属的问题 id，两者必须不同：
+        // 否则投影器误用 targetId 调整计数也测不出来。
+        long targetId = "QUESTION".equals(targetType) ? QUESTION_ID : ANSWER_ID;
+        return new ContentDeletedEvent(eventId, NOW, targetType, targetId, QUESTION_ID);
     }
 
     private static VoteCastEvent vote(String eventId, String targetType, int oldValue, int newValue) {
