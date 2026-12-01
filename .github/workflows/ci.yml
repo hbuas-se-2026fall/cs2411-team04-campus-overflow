@@ -92,6 +92,11 @@ jobs:
       - name: 类型检查
         working-directory: frontend
         run: npm run typecheck
+      # Markdown 渲染器是前端唯一的 XSS 边界（UGC 内容直接进 dangerouslySetInnerHTML），
+      # 它的协议白名单与 HTML 转义规则必须有回归保护，不能只靠本地手工验证
+      - name: 单元测试
+        working-directory: frontend
+        run: npm test
       - name: 构建
         working-directory: frontend
         run: npm run build
