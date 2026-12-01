@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { api } from '../api';
+import { api, describeError } from '../api';
 import { useAuth } from '../auth';
+import { MarkdownPreview } from '../components/MarkdownPreview';
 
 export function AskPage() {
   const { me } = useAuth();
@@ -22,7 +23,7 @@ export function AskPage() {
       });
       navigate(`/questions/${id}`);
     } catch (e) {
-      setError((e as Error).message);
+      setError(describeError(e));
     }
   };
 
@@ -32,9 +33,21 @@ export function AskPage() {
       <label>标题（10–150 字，尽量具体）
         <input value={title} onChange={(e) => setTitle(e.target.value)} />
       </label>
-      <label>正文（Markdown，至少 20 字：说明你尝试过什么、卡在哪里）
-        <textarea rows={12} value={body} onChange={(e) => setBody(e.target.value)} />
-      </label>
+
+      {/* 左编辑右预览（#63）：栅格两列，窄屏由 .md-split 的媒体查询改成上下堆叠 */}
+      <div className="md-split">
+        <label>正文（Markdown，至少 20 字：说明你尝试过什么、卡在哪里）
+          <textarea rows={16} value={body} onChange={(e) => setBody(e.target.value)} />
+        </label>
+        <div className="md-pane">
+          <div className="md-pane-title">预览</div>
+          <MarkdownPreview
+            source={body}
+            empty="在左侧输入内容，这里会实时渲染 Markdown。支持 **粗体**、`行内代码`、```java 代码块``` 与表格。"
+          />
+        </div>
+      </div>
+
       <label>标签（1–5 个，用空格或逗号分隔）
         <input value={tags} onChange={(e) => setTags(e.target.value)} placeholder="数据结构 红黑树" />
       </label>

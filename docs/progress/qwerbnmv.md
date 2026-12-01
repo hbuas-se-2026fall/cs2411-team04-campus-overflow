@@ -1,16 +1,36 @@
 # 代一鸣（qwerbnmv）的进度
 
-最后更新：2026-11-28
-当前任务：`#64` T4-05 前端页面补齐：管理页 + 个人资料页（批次 4）
+最后更新：2026-11-30
+当前任务：`#63` T4-04 前端体验升级：分页 / 骨架屏 / 错误重试 / Markdown 预览（批次 4）
 状态：待评审
 卡在哪：无
 下一步：
-- `#64` 的 PR 等 PO Approve 后合并
-- 合并后转 `#63` T4-04 前端体验升级（分页 / 骨架屏 / 重试 / Markdown）
-- Sprint 4 用户名下剩余：`#61`（等 kl1h 的 `#66`/`#67` 解除阻塞）、`#65`（卡面写明时间紧可整卡不做）
-- 当前测试基线：`co-identity-domain` **17 个测试全绿**、`co-identity-application` **22 个测试全绿**（`AdminUserServiceDisableTest` 9 + `UserCommandServiceUpdateProfileTest` 13）；`ArchitectureTest` 1/1
+- `#63` 的 PR 等评审后合并
+- 合并后按 Sprint 4 剩余推进：`#61`（等 kl1h 的 `#66`/`#67` 解除阻塞）、`#65`（卡面写明时间紧可整卡不做）
+- 当前测试基线：`co-identity-domain` **17 个测试全绿**、`co-identity-application` **22 个测试全绿**（`AdminUserServiceDisableTest` 9 + `UserCommandServiceUpdateProfileTest` 13）；`ArchitectureTest` 1/1；前端 `tsc --noEmit`、`vitest run`（29 passed）、`vite build` 均 exit=0
 
 ## 已完成
+
+- **2026-11-30**：`#63` 前端体验升级：分页 / 骨架屏 / 错误重试 / Markdown 预览（PB-42）
+  - **分页的 `page`/`size` 放 URL 而不是组件 state**：卡面要求「刷新不丢」，state 做不到；顺带解决分享链接与浏览器前进后退。`positiveInt()` 把 URL 值夹到合法范围（`?page=abc`、`?page=-3`、`?size=9999` 都要夹住，否则要么 400 要么一次拉几百条），上限 `MAX_SIZE = 50` 与后端 `PageRequest` 对齐；`page` 另有 `MAX_PAGE = 10_000` 的上界，否则 `?page=999999999` 会先原样打到后端算一次巨大 offset 再被越界纠正，那一次请求白花
+  - **页码越界要主动纠正**：用户在 `?page=3` 时勾选「仅看未回答」结果只剩 1 页，停在 3 会看到空白。加载完成后 `page > totalPages` 就用 `setSearchParams(..., { replace: true })` 回退到最后一页；用 `replace` 是为了不把纠正动作塞进历史记录，否则按返回键会在两个页码间来回弹
+  - **改筛选条件时回第 1 页**（`changeFilter`）：不重置的话，停在第 3 页改筛选很可能直接落到空列表，看起来像筛选没生效
+  - **`ErrorState` 与 `ErrorBoundary` 分成两个组件**而不是一个：前者接请求失败，后者接渲染期异常。两者的兜底界面**都提供重试**，区别在语义——前者重试「再发一次请求」，后者重试「再渲染一次」（脏数据引起的渲染异常重渲染即可恢复，真正的代码 bug 会立刻再崩，界面提示用户换页面）。**自我修正**：第一版 `ErrorBoundary` 里其实渲染了重试按钮，但 PR 描述、交付记录 README、`ErrorState` 注释三处都写着「不提供重试」，属于文档与实现的直接矛盾，评审指出后统一为「都提供、语义不同」
+  - **重试必须先清 `error` 再递增 `reloadKey`**：渲染分支是 `error ? <ErrorState/> : ...`，只递增 key 不清 error 的话点完按钮画面毫无变化，用户会以为按钮失灵。**自我修正**：第一版三处（列表/详情/声誉）都只递增了 key
+  - **`ErrorBoundary` 的 `resetKey` 用 `location.pathname`**：用户从出错页面点到别的路由时自动复位，否则错误状态会一直粘着，看起来像整个站点都坏了
+  - **marked 18 已移除 `sanitize` 选项**（`sanitize`/`mangle`/`headerIds`/`baseUrl` 全删了），卡面建议的「用 marked 的 sanitize」在这个版本不可用。实测默认 renderer 有三个穿透：`<script>` 原样输出、`[x](javascript:...)` 原样成 href、`[x](JaVaScRiPt:...)` 大小写混写同样穿透。必须自己覆盖 `renderer.html`（转义原始 HTML）、`renderer.link` 与 `renderer.image`（协议白名单）
+  - **`safeUrl()` 用 `new URL()` 解析而不是正则匹配协议前缀**：`java\tscript:`、`jav&#x61;script:` 这类变体用正则很难穷举，WHATWG 解析器会先剥离 tab/换行再规范化，这类变体因此统一收敛成 `javascript:` 被拦下。白名单 `http:`/`https:`/`mailto:`。**自我修正**：第一版对 `/` 与 `#` 开头的地址直接放行，把协议相对地址 `//evil.com/x` 一起放了（浏览器会补上当前协议指向外部主机）。改为解析后比对 origin，`RESOLVE_BASE` 用固定的站内占位地址而不是 `window.location.href`，顺带让这段逻辑能脱离浏览器测
+  - **`renderer.link` 输出带 `rel="nofollow noopener ugc"`**：`nofollow` 别把 UGC 链接当推荐、`noopener` 防 `window.opener` 劫持、`ugc` 是用户生成内容标记
+  - **`highlightCodeBlocks()` 先查 `dataset.highlighted` 再动手**：`main.tsx` 开着 `React.StrictMode`，effect 会双跑。hljs 自己也会拦，但它只打一行 `console.log`，自己判更干净
+  - **详情页的 `bodyHtml` 不重复渲染**（后端 commonmark + OWASP Sanitizer 已渲染过），只用 `useEffect` 给 `pre code` 补前端着色；本卡只处理「用户输入时的预览」
+  - **`highlight.js` 用 `lib/core` + 按需注册 8 种语言**，而不是 `lib/index.js` 全量（190+ 语言），主题复用包内自带的 `github.css`（不算新增依赖）
+  - **首屏体积必须靠动态 import 才拆得动**：`lazy(AskPage)` 只让主 chunk 从 303.70 kB 降到 303.66 kB，因为详情页仍静态 `import { highlightCodeBlocks } from '../markdown'`，模块图的静态边还在。改成详情页里 `import('../markdown')` 后主 chunk 落到 **192.45 kB / gzip 62.63 kB**（本卡开始前是 188.13 kB），`markdown-*.js` 111.29 kB 只在真需要时下载。**这是评审指出的问题**，第一版只做了 `lazy()`
+  - **搜索输入加 300ms 防抖，骨架屏开关是 `loading && data === null`**：不防抖的话打「红黑树」三个字连发三次请求，中间结果还可能盖掉最终结果；骨架屏若只看 `loading`，每敲一个字符列表都会消失再出现一次，比没有反馈更打扰。**这两条都是评审指出的问题**
+  - **依赖恰好 2 个运行时依赖**：`marked ^18.3.0` + `highlight.js ^11.12.0`；`vitest ^2.1.9` 是 devDependency、不进 bundle（选 2.x 是因为 5.x 的 peer 要求 `vite@^6`，本项目在 5.4.21）。`package-lock.json` 同步提交
+  - **安全边界补了自动化回归测试**：`frontend/src/markdown.test.ts` 29 个用例，`npm test` 已接进 `.github/workflows/ci.yml` 的前端 job。**这是评审指出的最重要一条**——第一版的 17 个用例只在本地脚本 `md-check.mjs` 里跑过，脚本没进仓库、CI 也不跑，谁改一行 `SAFE_PROTOCOLS` 都没人拦
+  - 自查：29 个 Markdown 净化用例全部通过（含 `javascript:`、大小写混写、`java\t` 变体、`data:`、`vbscript:`、`//evil.com`、`<script>`、`<img onerror>`、未知语言代码块转义），并在浏览器里端到端确认三个 XSS payload 均未执行、DOM 无危险节点
+  - **骨架屏三处都补了真实截图**：列表 5 张卡（`01`）、详情 `.skeleton-page` 5 组（`08`，无 `article`）、声誉 `.form-page.skeleton-page` 3 组（`09`，无 `.board`），三处都以「拦截真实数据请求 + 断言骨架节点数 + 断言无真实数据节点」的方式取证，不是口头声称
+  - 验证：`tsc --noEmit` exit=0；`vitest run` 29 passed；`vite build` exit=0（63 modules，`index-CklnXZ_h.js` 192.45 kB │ gzip 62.63 kB，`markdown-Cd3f-8he.js` 111.29 kB，`built in 888ms`）
 
 - **2026-11-28**：`#64` 前端页面补齐：管理页 + 个人资料页（PB-47 / PB-41）
   - **后端 `PUT /api/v1/auth/me` 的路径选 `/auth/me` 而非 `/users/{id}`**：URL 里不带用户 id，方法签名也就没有「改谁」这个参数，从接口层面杜绝越权改他人资料，不需要再写一遍「id 是不是你自己」的校验
