@@ -11,7 +11,7 @@
 | --- | --- | --- |
 | Docker 引擎 | `docker run --rm hello-world` 输出 `Hello from Docker!` | `01-hello-world.png` |
 | Compose 容器 | `co-mysql` / `co-redis` 均为 `healthy`，端口分别为 3306 / 6379 | `02-docker-compose-ps.png` |
-| ngram 参数 | `ngram_token_size=2`，`innodb_ft_enable_stopword=OFF` | `03-ngram-settings.png` |
+| ngram 参数 | `ngram_token_size=2`，`innodb_ft_enable_stopword=OFF`（卡面写 `stopword=0`，同义） | `03-ngram-settings.png` |
 | 全文索引 | `dis_search_doc` 的 `ft_doc` 覆盖 `title`、`body_text`，类型为 `FULLTEXT` | `04-fulltext-index.png` |
 | 中文检索与清理 | 双字命中、单字零行、不存在关键词零行、测试数据已清理，relevance 为正数 | `05-verification-output.txt` |
 
@@ -60,4 +60,17 @@ docker compose -f deploy/docker-compose.yml ps
 docker run --rm hello-world
 ```
 
-数据库验收使用 Compose 为 `co-mysql` 配置的 `campus` 账号；密码从容器环境变量 `MYSQL_PASSWORD` 读取，未写入截图或证据文件。
+数据库验收使用 Compose 为 `co-mysql` 配置的 `campus` 账号；密码从容器环境变量 `MYSQL_PASSWORD` 读取，未写入截图或证据文件。截图中密码显示为 `<MYSQL_PASSWORD>` 占位符，仅用于脱敏展示。
+
+## 五、验收完成后必须重置数据卷
+
+**本次验收已执行 `docker compose -f deploy/docker-compose.yml down -v`，命名卷已清空。**
+
+必须执行这一步的原因：验收时手工跑了 `V202609010400__discovery_init.sql` 建表，但这个命名卷里没有 `flyway_schema_history` 记录；下次用后端正常启动时 Flyway 会因 `dis_search_doc 已存在` 报校验失败，后端起不来。重置后，后端首次启动 Flyway 会正常跑迁移、建表、写 schema history，没有冲突。
+
+```powershell
+# 验收完成后立刻执行：重置命名卷和网络
+docker compose -f deploy/docker-compose.yml down -v
+```
+
+> 如果你要在同一台机器上做完整后端演示，必须在演示前用后端正常启动一次，让 Flyway 补全 schema history；不要用验收脚本的手工建表代替。
