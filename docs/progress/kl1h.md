@@ -1,18 +1,43 @@
 # 谢守航（kl1h）的进度
 
-最后更新：2026-11-29
-当前任务：`#67` T4-08 通知投影 + 通知用例（Sprint 4）；`#77` T4-ENV 环境验证进行中
-状态：`#67` 待评审；`#77` 安装 Docker / WSL2 中
-卡在哪：`#77` 需重启电脑后完成 ngram 全文检索验证
-下一步：`#67` 的 PR 由 PO / 技术负责人合并；`#77` 重启后跑 6 条 SQL 验收
+最后更新：2026-12-01
+当前任务：`#66` T4-07 搜索投影、`#67` T4-08 通知投影、`#77` T4-ENV 环境验证（均为 Sprint 4）
+状态：三张卡的 PR 均已提交，待 PO / 技术负责人评审
+卡在哪：无；`#93` 已按 PO 评审补上「回答删除减 answer_count」
+下一步：等评审合并；Issue 由 PR 合并自动关闭，不手动关
+
+## 2026-12-01
+
+- 按 PO 评审修正 `#66`（PR #93）：`SearchIndexProjector.on(ContentDeletedEvent)` 在 `targetType != QUESTION` 时不再直接返回，改为 `index.adjustAnswerCount(e.questionId(), -1, e.occurredAt())`。
+  - 原因：`answer_count` 参与「未回答」筛选（`answer_count = 0`）与 `HOT` 排序（第二关键字 `answer_count DESC`），只增不减会让筛选失效、排序失真；Q&A 侧 `AnswerCommandService.delete` 已经减过，搜索投影这份副本必须同步，否则是同一份数据两处不一致。
+  - 注意用 `e.questionId()`（被删回答所属问题）而非 `e.targetId()`（被删回答本身）。
+- 新增测试 `deletedAnswerDecrementsAnswerCount`：先投递回答事件、再投递删除回答事件，断言 `countAdjusts` 的 delta 序列为 `[1, -1]` 且都落在问题 id 上；同时把 `deleted()` 构造器改为 ANSWER 场景 `targetId` 与 `questionId` 取不同值，避免「误用 targetId」测不出来。
+- 验证：`SearchIndexProjectorTest` **12/12**、`ArchitectureTest` **1/1**，均 `BUILD SUCCESS`。
+- 合并最新 `develop`（含 #96、#97）到三张分支；他人改动集中在前端、`docs/ddd`、`docs/tech-debt.md` 与他人进度文件，与三张卡无代码冲突。
+- 把 `#66` / `#67` / `#77` 三张分支的进度段落合并为同一份内容，避免按任意顺序合并时在 `docs/progress/kl1h.md` 上反复冲突。
+
+## 2026-11-30
+
+- 完成 #77 本机环境验收：修复 WSL 安装，使用 Docker Desktop 4.100.1 / Engine 29.9.3（WSL2）启动 MySQL 8.0.39 与 Redis 7-alpine。
+- 从干净 Compose 数据卷复验：`hello-world` 成功，MySQL / Redis 均 healthy；`ngram_token_size=2`、`innodb_ft_enable_stopword=OFF`，`ft_doc(title, body_text)` 为 FULLTEXT。
+- 中文全文检索实测：双字“跳表”命中 `question_id=999999`，单字“表”和不存在关键词“量子计算”均零行；测试数据清理成功，relevance 为 **0.1812381148338318**。
+- 任务卡示例字段 `tags/updated_at` 与真实表结构不一致，测试数据改用迁移中的 `tag_count/last_activity_at`，检索语义不变；relevance 阶段增加一条不相关对照文档并在查询后删除。
+- 证据保存至 `docs/交付记录/kl1h/T4-ENV-docker-env/`：4 张真实 PowerShell 窗口 PNG 与完整终端输出；未修改任何 `.java`、既有测试或断言。
+- 验收后已执行 `docker compose -f deploy/docker-compose.yml down -v` 重置命名卷，并复查确认卷与容器均为空，避免手工建表与 Flyway 的 schema history 冲突。
 
 ## 2026-11-29
 
+- 完成 #66（T4-07）`SearchIndexProjector` 全部 10 个方法：
+  - `firstTime` 改为真实幂等语义：`processed.markProcessed(e.eventId(), CONSUMER)`，首次返回 `true`。
+  - 9 个监听器逐个实现：提问 `insert`、编辑 `updateText`、回答 `adjustAnswerCount(+1)`、采纳 `markAccepted`、删除问题 `markDeleted`、问题投票 `adjustScore(newValue - oldValue)`、悬赏开启 / 结算 / 关闭 `setBountyOpen`。
+  - 回答的投票不影响问题排序；回答删除只减回答计数、不标记删除问题。
+- 新增 `SearchIndexProjectorTest` **11 个用例** + `fake/DiscoveryTestFixtures`（`RecordingIndex` / `InMemoryProcessed`），覆盖 6 个必测场景与投票 / 悬赏 / 幂等扩展。
+- 验证：`co-discovery-application` **11/11**、`ArchitectureTest` **1/1**，均 `BUILD SUCCESS`。
 - 完成 #67（T4-08）通知闭环共 13 个方法：
   - `NotificationProjector` 6 个监听器：回答 → 问题作者、采纳 → 回答者、教师认证 → 回答者、@提及 → 被提及者、悬赏结算 → 获奖者、徽章 → 获得者。
   - 三条规则落地：自己操作自己不通知；@提醒只提醒被提及者且每条评论最多 5 人（`MentionParser.MAX_MENTIONS`）；昵称查不到时用「某同学」占位。
   - 幂等用 `notifications.exists(eventId, recipientId)` 判重，与表唯一键 `(source_event_id, recipient_id)` 对齐。
-  - `notify` 统一封装「判重 + `Notification.create` + 落库」，6 个监听器共用。
+  - `notify` 统一封装「判重 + `Notification.create` + 落库」，6 个监听器共用；另有 `name` / `questionLink` 两个私有辅助，合计 3 个。
   - `NotificationService` 5 个方法：分页列表映射视图、未读数、单条已读（非接收者 `DIS-3001`、不存在 `DIS-4001`）、全部已读返回条数、`toView` 复用。
 - 新增 `NotificationProjectorTest` **11 个用例** + `NotificationServiceTest` **6 个用例** + `fake/NotificationTestFixtures`（内存仓储 + 固定身份目录），覆盖任务卡要求的 10 个必测场景。
 - 验证：`co-discovery-application` **17/17**、`co-discovery-domain` **63/63**、`ArchitectureTest` **1/1**，均 `BUILD SUCCESS`。
