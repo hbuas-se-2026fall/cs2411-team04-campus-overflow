@@ -10,10 +10,10 @@
 | # | 卡面要求 | 结果 | 证据 |
 | --- | --- | --- | --- |
 | 1 | `search` / `related` 两方法完成，`DiscoveryQueryService.java` 内 `UnsupportedOperationException("TODO` 归零 | 通过 | 文件已无 TODO 桩；`git grep 'TODO.S3' -- backend` → none |
-| 2 | `co-discovery-application` 测试文件数 ≥ 3、测试数 ≥ 10 | 通过（**7 文件 / 67 用例**） | `DiscoveryQueryServiceTest` 7 + `RelatedQuestionServiceTest` 10 + `SearchResultViewTest` 5 + `SearchIndexProjectorTest` 12 + `NotificationProjectorTest` 11 + `NotificationServiceTest` 6 + `ProjectorIdempotencyTest` 16 |
+| 2 | `co-discovery-application` 测试文件数 ≥ 3、测试数 ≥ 10 | 通过（**7 文件 / 68 用例**） | `DiscoveryQueryServiceTest` 8 + `RelatedQuestionServiceTest` 10 + `SearchResultViewTest` 5 + `SearchIndexProjectorTest` 12 + `NotificationProjectorTest` 11 + `NotificationServiceTest` 6 + `ProjectorIdempotencyTest` 16 |
 | 3 | 跑过 `mvn -B -f backend/pom.xml test -pl co-discovery/co-discovery-application -am` 并附输出 | 通过 | 见「测试输出」 |
 | 4 | 手写 Fake，不引 Mockito | 通过 | `fake/QueryTestFixtures.java`（3 个读路径替身）+ 复用 `#93`/`#94` 的 `fake/DiscoveryTestFixtures.java`、`fake/NotificationTestFixtures.java` |
-| 5 | 不改已有断言 / 不删测试 / 不加 `@Disabled` | 通过 | 本 PR 只新增测试文件，未修改 `#93`/`#94` 已合并的任何测试 |
+| 5 | 不改已有断言 / 不删测试 / 不加 `@Disabled` | 通过 | 未修改 `#93`/`#94` 已合并的任何测试；第 0 步的两个旧用例 `searchReturnsEmptyPageWhenNoHit`、`listDoesNotCacheEmptyResult` 也一字未改（其 `total().isZero()` 是合法 0，理由见第 0 步一节）；全仓 `git grep '@Disabled' -- backend` → none |
 | 6 | 领域层零框架依赖（`ArchitectureTest` FF-1~FF-6） | 通过 | `Tests run: 1, Failures: 0, Errors: 0, Time elapsed: 3.944 s` |
 | 7 | PR 写 `Closes #61` | 通过 | PR 描述首行 |
 
@@ -41,6 +41,38 @@
 | 通知侧去重键含收件人 | 已有用例全是单收件人事件，无法区分 `(eventId)` 与 `(eventId, recipientId)` |
 | 重放不改动已读状态 | 已有用例只断言「条数不变」，没断言「行内容不变」 |
 
+### 第 0 步：`total` 被归零的读路径缺陷（`237354f`）
+
+> 这一项**不在 `#61` 卡面里**，是 PO 的《质量收口方案》第 0 步列为「必须先做」的前置项，经确认后并在本 PR 内交付。
+
+`search` 原本在本页为空时返回 `PageResult.empty(hits.page(), hits.size())`。问题在于 `PageResult.empty` 的 `total` **恒为 0**（`PageResult.java:13-15` 直接写死 `0`），而端口的两条 SQL 是分开的：
+
+- `AbstractJdbcSearchAdapter.java:61` → `SELECT COUNT(*) FROM dis_search_doc ...`
+- `AbstractJdbcSearchAdapter.java:63-67` → 才查当页
+
+所以「本页为空、总数 57」是**合法状态**（翻到超出范围的页、或筛选后行数变少），被压成 0 是错的。
+
+**真实后果**：前端 `QuestionListPage.tsx:82-88` 靠 `result.total > 0` 决定要不要把页码纠正回最后一页。`total` 变 0 → 不纠正 → 用户手改 URL 到第 10 页（实际只有 6 页）时显示「没有匹配的问题，换个关键词试试」，而实际有 57 条。
+
+**改法**：把「本页为空就跳过 Identity 查询」这个优化与 `total` 解耦，一行：
+
+```java
+return new PageResult<>(List.of(), hits.total(), hits.page(), hits.size());
+```
+
+优化本身保留——新用例仍断言 `identity.findUsersCalls` 为空，即仍然一次 Identity 都不查。
+
+**QA 侧同款一起修**（`QuestionQueryService.java:52-55` + `JdbcQaReadModel.java:45` / `:46-48`）。只修 Discovery 会让问题列表页留着同样的坑，答辩换个页面就被问到。
+
+**测试是新增，不是改旧断言**。`searchReturnsEmptyPageWhenNoHit` 与 `listDoesNotCacheEmptyResult` 里的 `total().isZero()` **本身是对的**：它们用的夹具（`QueryTestFixtures.java:43` 把 `total` 设成 `items.length`）产生的是**合法 0**（真的没有命中），不是被压成的 0。所以那两条断言一字未改，只新增：
+
+| 新增用例 | 修复前的失败输出 |
+| --- | --- |
+| `DiscoveryQueryServiceTest#searchKeepsTotalWhenPageIsBeyondRange`（`withTotal(57)`） | `expected: 57L but was: 0L` |
+| `QuestionQueryServiceTest#listKeepsTotalWhenPageIsBeyondRange`（`total = 1`） | `expected: 1L but was: 0L` |
+
+两个都**先复现失败再修**，不留「改了但没证明原来真的错」的空白。
+
 ## 二、实现说明
 
 ### 1. 搜索：批量取作者，避免 N+1
@@ -49,7 +81,7 @@
 public PageResult<SearchResultView> search(SearchQuery query) {
     PageResult<SearchHit> hits = search.search(query);
     if (hits.items().isEmpty()) {
-        return PageResult.empty(hits.page(), hits.size());
+        return new PageResult<>(List.of(), hits.total(), hits.page(), hits.size());
     }
     Map<Long, UserSummary> authors = identity.findUsers(authorIds(hits.items()));
     ...
@@ -58,7 +90,7 @@ public PageResult<SearchResultView> search(SearchQuery query) {
 
 - 一页 20 条命中若逐条调 `identity.findUser`，就是 20 次查询。`findUsers` 一次 `IN (...)` 解决。
 - `authorIds()` 用 `LinkedHashSet` 而非 `HashSet`：去重是为了让 `IN (...)` 参数列表不重复，保序是为了让生成的 SQL 参数顺序稳定，出问题时能对着日志复现。
-- 空命中直接返回 `PageResult.empty(page, size)`，连 `findUsers` 都不发。
+- 空命中直接返回，连 `findUsers` 都不发。**但不能用 `PageResult.empty(...)`**——它会把 `total` 一起归零，见上一节。
 - `total` 取端口返回值而非 `hits.items().size()`，否则前端分页条会以为只有一页。
 
 ### 2. 作者缺失时的占位：与 co-qa 保持同一句文案
@@ -124,7 +156,7 @@ $ mvn -B -o -f backend/pom.xml test -pl co-discovery/co-discovery-application -a
 
 [INFO] Tests run: 2,  Failures: 0, Errors: 0, Skipped: 0 -- in com.campusoverflow.shared.util.MaskingTest
 [INFO] Tests run: 63, Failures: 0, Errors: 0, Skipped: 0   ← co-discovery-domain
-[INFO] Tests run: 7,  Failures: 0, Errors: 0, Skipped: 0 -- in ...DiscoveryQueryServiceTest
+[INFO] Tests run: 8,  Failures: 0, Errors: 0, Skipped: 0 -- in ...DiscoveryQueryServiceTest
 [INFO] Tests run: 10, Failures: 0, Errors: 0, Skipped: 0 -- in ...RelatedQuestionServiceTest
 [INFO] Tests run: 5,  Failures: 0, Errors: 0, Skipped: 0 -- in ...SearchResultViewTest
 [INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0 -- in ...SearchIndexProjectorTest
@@ -132,7 +164,7 @@ $ mvn -B -o -f backend/pom.xml test -pl co-discovery/co-discovery-application -a
 [INFO] Tests run: 6,  Failures: 0, Errors: 0, Skipped: 0 -- in ...NotificationServiceTest
 [INFO] Tests run: 9,  Failures: 0, Errors: 0, Skipped: 0 -- in ...ProjectorIdempotencyTest$SearchIndex
 [INFO] Tests run: 7,  Failures: 0, Errors: 0, Skipped: 0 -- in ...ProjectorIdempotencyTest$NotificationCenter
-[INFO] Tests run: 67, Failures: 0, Errors: 0, Skipped: 0   ← co-discovery-application
+[INFO] Tests run: 68, Failures: 0, Errors: 0, Skipped: 0   ← co-discovery-application
 [INFO] BUILD SUCCESS
 ```
 
@@ -144,11 +176,11 @@ $ mvn -B -o -f backend/pom.xml test -pl co-bootstrap -am \
 [INFO] BUILD SUCCESS
 ```
 
-> 注：`co-discovery-application` 的 67 个里，**29 个来自 `#93`/`#94`**（`SearchIndexProjectorTest` 12 + `NotificationProjectorTest` 11 + `NotificationServiceTest` 6）；本卡新增的是 `DiscoveryQueryServiceTest` 7 + `RelatedQuestionServiceTest` 10 + `SearchResultViewTest` 5 + `ProjectorIdempotencyTest` 16 = **38 个**（29 + 38 = 67）。
+> 注：`co-discovery-application` 的 68 个里，**29 个来自 `#93`/`#94`**（`SearchIndexProjectorTest` 12 + `NotificationProjectorTest` 11 + `NotificationServiceTest` 6）；本卡新增的是 `DiscoveryQueryServiceTest` 8 + `RelatedQuestionServiceTest` 10 + `SearchResultViewTest` 5 + `ProjectorIdempotencyTest` 16 = **39 个**（29 + 39 = 68）。
 
-### 本卡新增的 38 个用例覆盖了什么
+### 本卡新增的 39 个用例覆盖了什么
 
-`DiscoveryQueryServiceTest`（7）
+`DiscoveryQueryServiceTest`（8）
 
 | 用例 | 验证点 |
 | --- | --- |
@@ -157,6 +189,7 @@ $ mvn -B -o -f backend/pom.xml test -pl co-bootstrap -am \
 | `searchReturnsEmptyPageWhenNoHit` | 空结果不查 Identity，页码 `3` / 页大小 `10` 原样保留 |
 | `searchShowsDeletedUserPlaceholder` | 作者不存在时显示「已注销用户」 |
 | `searchKeepsTotalFromPort` | 本页 2 条、总数 57、`totalPages()` = 29 |
+| `searchKeepsTotalWhenPageIsBeyondRange` | **翻过界**时本页为空但 `total` 仍是 57（修复前为 0，前端因此不纠正页码） |
 | `searchPassesQueryThroughUnchanged` | 查询条件原样交给端口，用例层不改写 |
 | `searchDoesNotWriteToIndex` | 读路径不触碰投影写端 |
 
@@ -223,6 +256,10 @@ $env:JAVA_HOME = "C:\Program Files\Java\jdk-21.0.10"
 & "D:\Environment\apache-maven-3.9.16\bin\mvn.cmd" -B -o -f backend/pom.xml test `
   -pl co-discovery/co-discovery-application -am
 
+# 第 0 步的 Q&A 侧（同一个 total bug 的另一个实例）
+& "D:\Environment\apache-maven-3.9.16\bin\mvn.cmd" -B -o -f backend/pom.xml test `
+  -pl co-qa/co-qa-application -am
+
 # 架构规则 FF-1~FF-6
 & "D:\Environment\apache-maven-3.9.16\bin\mvn.cmd" -B -o -f backend/pom.xml test `
   -pl co-bootstrap -am "-Dtest=ArchitectureTest" `
@@ -244,3 +281,7 @@ $env:JAVA_HOME = "C:\Program Files\Java\jdk-21.0.10"
 5. **两个投影器的幂等键不是同一个东西**。动手前先读了两个类的实现：`SearchIndexProjector` 用 `ProcessedEventStore.markProcessed(eventId, consumer)`（`(eventId, consumer)` 全局去重），`NotificationProjector` 用 `notifications.exists(eventId, recipientId)`（`(eventId, recipientId)` 按收件人去重）。若按「同一事件投两次只生效一次」这句话统一写断言，通知侧会写出「一个事件只能通知一个人」的错误期望——而 @ 提醒恰恰要通知多人。
 
 6. **`markProcessed` 的参数顺序写反后不会立刻暴露**。原始 TODO 注释是 `markIfAbsent(CONSUMER, e.eventId())`，方法名和参数顺序都不对。若照着抄，单消费者场景下去重仍然「看起来能用」（同一事件仍被折叠），只有第二个消费者处理同一事件时才会互相吃掉。因此单独写了 `markProcessedTakesEventIdThenConsumer` 用四个方向组合把契约钉住。
+
+7. **`PageResult.empty` 的 `total` 恒为 0**。任何「本页为空就提前返回」的短路都可能顺手吃掉真实 total。这次是 Discovery 与 Q&A 两处同款——排查时要把所有 `PageResult.empty` 调用点连带看一遍，而不是只修被报出来的那一处。
+
+8. **`jacoco.csv` 的 GROUP 列含中文**。用 `Get-Content` 默认（GBK）解码会把中文和它后面的逗号一起吞掉，导致列整体错位。我第一次算出 `co-discovery-domain 5.1%` 这种荒谬值，改用 `Get-Content -Encoding UTF8` 后是 95.9%。读中文 CSV 一律显式指定编码。
