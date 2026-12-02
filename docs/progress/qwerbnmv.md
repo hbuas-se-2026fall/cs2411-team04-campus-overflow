@@ -11,6 +11,15 @@
 
 ## 已完成
 
+- **2026-12-02**：修复分页 `total` 被归零的读路径缺陷（Discovery + Q&A 同一缺陷两个实例）
+  - **缺陷**：`DiscoveryQueryService.search` 与 `QuestionQueryService.list` 都在「本页为空」时返回 `PageResult.empty(page, size)`，而 `PageResult.empty` 的 `total` 恒为 0（`PageResult.java:13-15`）。但端口的 `COUNT(*)` 与当页查询是**两条独立 SQL**（`AbstractJdbcSearchAdapter.java:61` 与 `:63-67`、`JdbcQaReadModel.java:45` 与 `:46-48`），所以「本页为空、总数 57」是完全合法的状态——翻到超出范围的页、或筛选后行数变少时就会出现
+  - **为什么必须修而不是「无害」**：前端 `QuestionListPage.tsx:82-88` 靠 `result.total > 0` 决定要不要纠正页码。`total` 变 0 → 不纠正 → 用户手改 URL 到第 10 页（实际只有 6 页）时显示「没有匹配的问题，换个关键词试试」，而实际有 57 条。演示被问「搜索怎么坏了」就是这个
+  - **改法是「本页为空就跳过 Identity」这个优化与「total 归零」解耦**：改成 `return new PageResult<>(List.of(), hits.total(), hits.page(), hits.size());`（Q&A 侧用 `rows.total()`）。原意「没有命中就不必再查 Identity」保留——测试断言 `identity.findUsersCalls` 仍为空
+  - **两个实例一起修**：只修 Discovery 会让 Q&A 问题列表页留着同样的坑，答辩换个页面就被问到。两处各一行 + 各一条测试
+  - **测试是新增，不是改旧用例**：`searchReturnsEmptyPageWhenNoHit` 与 `listDoesNotCacheEmptyResult` 的断言 `total().isZero()` **本身是对的**——它们用的夹具 `withHits()`（`QueryTestFixtures.java:38-42` 把 `total` 设成 `items.length`）与 stub 的 `filtered.size()` 都产生**合法 0**（真的没有命中），不是被压成 0。所以不能也不该改这两条断言（改了违反「不改已有断言」规约），只新增 `searchKeepsTotalWhenPageIsBeyondRange`（`total = 57`）与 `listKeepsTotalWhenPageIsBeyondRange`（`total = 1`）
+  - **先复现再修**：两个新用例在修复前分别报 `expected: 57L but was: 0L` 与 `expected: 1L but was: 0L`，修复后全绿。不留「改了但没证明原来真的错」的空白
+  - 验证：`mvn -B -o -f backend/pom.xml test` 全量 **306**（`co-shared-kernel` 2 / `co-identity-domain` 17 / `co-identity-application` 22 / `co-qa-domain` 53 / `co-qa-application` **38** / `co-reputation-domain` 15 / `co-reputation-application` 27 / `co-discovery-domain` 63 / `co-discovery-application` **68** / `ArchitectureTest` 1），全 0 Failures 0 Errors，BUILD SUCCESS
+
 - **2026-12-01**：`#61` T4-02 Discovery 查询用例：搜索与相关问题推荐（PB-39）
   - **作者信息用 `findUsers` 批量取，不用 `findUser` 逐条查**：一页 20 条命中就是 20 次查询，是教科书级的 N+1。`authorIds()` 用 `LinkedHashSet` 而不是 `HashSet` 去重——去重是为了让 `IN (...)` 的参数列表不重复，用 `LinkedHashSet` 是为了让生成的 SQL 参数顺序稳定，出问题时能对着日志复现。测试里用 `findUsersCalls` 记录每次批量查询收到的 id 集合，直接断言「3 条命中只查 1 次、且 id 是去重后的 `[10, 11]`」
   - **作者不存在时给「已注销用户」占位，不让整条搜索结果消失**：`SearchResultView.Author.of(id, null)` 返回 `(id, "已注销用户", "STUDENT", false)`。文案刻意与 `co-qa` 的 `AuthorView.of` 完全一致——两个上下文各写一份映射，若各自演化，同一个已注销用户会在「问题详情」和「搜索结果」里显示成两种说法。这条约定单独用 `SearchResultViewTest` 钉住，改文案时至少有一处会红。注意占位仍保留真实 id（不是 0），前端可能用它做跳转

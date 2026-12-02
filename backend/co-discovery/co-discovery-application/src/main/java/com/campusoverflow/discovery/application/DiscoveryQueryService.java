@@ -49,7 +49,10 @@ public class DiscoveryQueryService {
     public PageResult<SearchResultView> search(SearchQuery query) {
         PageResult<SearchHit> hits = search.search(query);
         if (hits.items().isEmpty()) {
-            return PageResult.empty(hits.page(), hits.size());
+            // 本意是「本页没有命中就不必再查 Identity」，但 PageResult.empty 会把 total 一起归零。
+            // 端口的 COUNT(*) 与当页查询是两条独立 SQL，「本页为空、总数 57」是合法状态
+            // （翻过界、或筛选后行数变少）。total 归零会让前端以为一条都没有，从而不再纠正页码。
+            return new PageResult<>(List.of(), hits.total(), hits.page(), hits.size());
         }
 
         Map<Long, UserSummary> authors = identity.findUsers(authorIds(hits.items()));

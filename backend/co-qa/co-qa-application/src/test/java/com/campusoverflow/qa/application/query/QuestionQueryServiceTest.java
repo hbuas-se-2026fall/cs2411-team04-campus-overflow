@@ -84,6 +84,19 @@ class QuestionQueryServiceTest {
     }
 
     @Test
+    @DisplayName("列表：翻过界时本页为空但 total 保留读模型返回值")
+    void listKeepsTotalWhenPageIsBeyondRange() {
+        // 读模型的 COUNT(*) 与当页查询是两条独立 SQL，「本页为空、总数 1」是合法状态。
+        // total 若被压成 0，前端会以为一条都没有，不再把页码纠正回最后一页。
+        PageResult<QuestionSummaryView> result = service.list(null, new PageRequest(9, 10));
+
+        assertThat(result.items()).isEmpty();
+        assertThat(result.total()).as("total 必须透传，否则前端无法纠正页码").isEqualTo(1);
+        assertThat(result.page()).isEqualTo(9);
+        assertThat(result.size()).isEqualTo(10);
+    }
+
+    @Test
     @DisplayName("列表：空结果不写缓存，避免把空列表缓存 60 秒")
     void listDoesNotCacheEmptyResult() {
         readModel.questions.clear();

@@ -45,6 +45,22 @@ class DiscoveryQueryServiceTest {
     }
 
     @Test
+    @DisplayName("翻过界时本页为空但 total 保留端口值，不能压成 0")
+    void searchKeepsTotalWhenPageIsBeyondRange() {
+        // 端口的两条 SQL 是分开的：COUNT(*) 与当页查询互不影响。
+        // 用户手改 URL 到第 10 页（实际只有 6 页）时，本页为空而总数仍是 57。
+        search.withHits().withTotal(57);
+
+        PageResult<SearchResultView> result = service.search(query(10, 10));
+
+        assertThat(result.items()).isEmpty();
+        assertThat(result.total()).as("total 必须透传，否则前端无法纠正页码").isEqualTo(57);
+        assertThat(result.page()).isEqualTo(10);
+        assertThat(result.size()).isEqualTo(10);
+        assertThat(identity.findUsersCalls).as("没有命中行就不必查 Identity").isEmpty();
+    }
+
+    @Test
     @DisplayName("命中行经过 Identity 映射为作者视图，字段逐个对应")
     void searchMapsHitsThroughIdentity() {
         search.withHits(hit(1L, 10L));
