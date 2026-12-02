@@ -1,40 +1,45 @@
 # #61 交付记录：Discovery 查询用例（搜索 / 相关问题推荐）
 
-> 采集时间：2026-12-01
+> 采集时间：2026-12-02（第 1、2 部分 2026-12-01，第 3 部分 2026-12-02）
 > 环境：Windows 11 + JDK 21.0.10 + Maven 3.9.16
-> 分支：`feat/t4-02-discovery-query`（基于 `develop` 的 `a6f53b7`）
+> 分支：`feat/t4-02-discovery-query`（基于 `develop`）
 > 本卡**零前端改动、零数据库迁移**，全部是后端应用层代码与应用层测试
 
 ## 一、验收对照
 
 | # | 卡面要求 | 结果 | 证据 |
 | --- | --- | --- | --- |
-| 1 | `search` / `related` 两方法完成，`DiscoveryQueryService.java` 内 `UnsupportedOperationException("TODO` 归零 | 通过 | 文件已无 TODO 桩；见「实现说明」 |
-| 2 | `co-discovery-application` 测试文件数 ≥ 3、测试数 ≥ 10 | 通过（3 文件 / **22** 用例） | `DiscoveryQueryServiceTest` 7 + `RelatedQuestionServiceTest` 10 + `SearchResultViewTest` 5 |
+| 1 | `search` / `related` 两方法完成，`DiscoveryQueryService.java` 内 `UnsupportedOperationException("TODO` 归零 | 通过 | 文件已无 TODO 桩；`git grep 'TODO.S3' -- backend` → none |
+| 2 | `co-discovery-application` 测试文件数 ≥ 3、测试数 ≥ 10 | 通过（**7 文件 / 67 用例**） | `DiscoveryQueryServiceTest` 7 + `RelatedQuestionServiceTest` 10 + `SearchResultViewTest` 5 + `SearchIndexProjectorTest` 12 + `NotificationProjectorTest` 11 + `NotificationServiceTest` 6 + `ProjectorIdempotencyTest` 16 |
 | 3 | 跑过 `mvn -B -f backend/pom.xml test -pl co-discovery/co-discovery-application -am` 并附输出 | 通过 | 见「测试输出」 |
-| 4 | 手写 Fake，不引 Mockito | 通过 | `fake/QueryTestFixtures.java`，三个手写替身 |
-| 5 | 不改已有断言 / 不删测试 / 不加 `@Disabled` | 通过 | 本 PR 只新增 `src/test` 目录，未触碰任何既有测试文件 |
-| 6 | 领域层零框架依赖（`ArchitectureTest` FF-1~FF-6） | 通过 | `Tests run: 1, Failures: 0, Errors: 0, Time elapsed: 4.118 s` |
+| 4 | 手写 Fake，不引 Mockito | 通过 | `fake/QueryTestFixtures.java`（3 个读路径替身）+ 复用 `#93`/`#94` 的 `fake/DiscoveryTestFixtures.java`、`fake/NotificationTestFixtures.java` |
+| 5 | 不改已有断言 / 不删测试 / 不加 `@Disabled` | 通过 | 本 PR 只新增测试文件，未修改 `#93`/`#94` 已合并的任何测试 |
+| 6 | 领域层零框架依赖（`ArchitectureTest` FF-1~FF-6） | 通过 | `Tests run: 1, Failures: 0, Errors: 0, Time elapsed: 3.944 s` |
 | 7 | PR 写 `Closes #61` | 通过 | PR 描述首行 |
 
-### 关于第 3 部分的说明（未完成项，已按卡面允许的方式标注）
+### 关于第 3 部分：分两批完成
 
 卡面第三部分要求「为 `SearchIndexProjector` 与 `NotificationProjector` 各写至少 2 个幂等测试」，并注明：
 
 > 若 `T4-07`/`T4-08` 尚未合并，这部分测试可先写骨架并标注依赖，但**不能删掉或跳过**
 
-实际情况：`#66`（T4-07 搜索投影）与 `#67`（T4-08 通知投影）对应的 PR **#93** 与 **#94** 截至 2026-12-01 仍为 OPEN（已开 40+ 小时），两个投影器仍是 `TODO(S3)` 空实现。
+**第一批（2026-12-01，未做）**：当时 `#66`/`#67` 对应的 PR **#93**/**#94** 仍为 OPEN，两个投影器是 `TODO(S3)` 空实现，且这两个 PR 各自已写了 `SearchIndexProjectorTest`（11 个）与 `NotificationProjectorTest`（11 个），并新建了同路径的 `fake/DiscoveryTestFixtures.java` 与 `fake/NotificationTestFixtures.java`。此时再写一份只能造出文件级冲突，合并顺序会退化成「谁的 fake 覆盖谁」。因此当时只交付第 1、2 部分。
 
-而这两个 PR **已经各自写了幂等测试**：
+**第二批（2026-12-02，已补齐）**：`#93`（`8a11fba`）与 `#94`（`1c2e7cd`）合并后，新增 `ProjectorIdempotencyTest`（**16 个用例**，两个 `@Nested` 类各 9 / 7 个），见下节。
 
-| PR | 测试文件 | 幂等相关用例 |
-| --- | --- | --- |
-| #93 | `SearchIndexProjectorTest`（11 个） | `duplicateEventIsIgnored` —— 同一 `e-post` 投两次只产生 1 次 `insert`，同一 `e-answer` 投两次只产生 1 次 `adjustAnswerCount` |
-| #94 | `NotificationProjectorTest`（11 个） | `duplicateEventProducesSingleNotification` |
+#### 为什么不重复 `#93`/`#94` 已有的幂等用例
 
-且两者都新建了 `fake/DiscoveryTestFixtures.java` 与 `fake/NotificationTestFixtures.java`。如果我在本卡再写一份同路径的 fake 与测试，结果只能是文件级冲突，合并顺序会退化成「谁的 fake 覆盖谁」。
+`#93`/`#94` 各自只覆盖了**一条**幂等路径（`duplicateEventIsIgnored` 覆盖「提问 + 回答」、`duplicateEventProducesSingleNotification` 覆盖「回答」），卡面要求「各至少 2 个」，因此补的是**没被覆盖的路径 + 机制本身的契约**，不是把已有用例换个名字再写一遍：
 
-因此本卡的处理是：**完成第 1、2 部分，第 3 部分明确标注为「等 #93/#94 合并后补」，而不是写一份注定冲突的空壳**。这一点同时写进了 PR 描述与 `docs/progress/qwerbnmv.md` 的「卡在哪」一栏。
+| 补充维度 | 为什么已有用例覆盖不到 |
+| --- | --- |
+| 九类事件全量重复投递 | 已有用例只测了 2 类，漏掉任何一处 `if (!firstTime(e)) return;` 都会逃过检查 |
+| 计数器幂等（score / answerCount） | 已有用例只测了 `insert`，而**计数器重复累加无法回滚**，风险等级更高 |
+| 去重键是 `(eventId, consumer)` 而非 `eventId` | 已有用例在单消费者场景下无法区分这两种键 |
+| `markProcessed(eventId, consumer)` 参数顺序 | 写反后单消费者场景「看起来能用」，只在多消费者时暴露 |
+| 去重不能过度（同内容不同 eventId） | 已有用例没有反方向的断言 |
+| 通知侧去重键含收件人 | 已有用例全是单收件人事件，无法区分 `(eventId)` 与 `(eventId, recipientId)` |
+| 重放不改动已读状态 | 已有用例只断言「条数不变」，没断言「行内容不变」 |
 
 ## 二、实现说明
 
@@ -122,7 +127,12 @@ $ mvn -B -o -f backend/pom.xml test -pl co-discovery/co-discovery-application -a
 [INFO] Tests run: 7,  Failures: 0, Errors: 0, Skipped: 0 -- in ...DiscoveryQueryServiceTest
 [INFO] Tests run: 10, Failures: 0, Errors: 0, Skipped: 0 -- in ...RelatedQuestionServiceTest
 [INFO] Tests run: 5,  Failures: 0, Errors: 0, Skipped: 0 -- in ...SearchResultViewTest
-[INFO] Tests run: 22, Failures: 0, Errors: 0, Skipped: 0   ← co-discovery-application
+[INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0 -- in ...SearchIndexProjectorTest
+[INFO] Tests run: 11, Failures: 0, Errors: 0, Skipped: 0 -- in ...NotificationProjectorTest
+[INFO] Tests run: 6,  Failures: 0, Errors: 0, Skipped: 0 -- in ...NotificationServiceTest
+[INFO] Tests run: 9,  Failures: 0, Errors: 0, Skipped: 0 -- in ...ProjectorIdempotencyTest$SearchIndex
+[INFO] Tests run: 7,  Failures: 0, Errors: 0, Skipped: 0 -- in ...ProjectorIdempotencyTest$NotificationCenter
+[INFO] Tests run: 67, Failures: 0, Errors: 0, Skipped: 0   ← co-discovery-application
 [INFO] BUILD SUCCESS
 ```
 
@@ -130,11 +140,13 @@ $ mvn -B -o -f backend/pom.xml test -pl co-discovery/co-discovery-application -a
 $ mvn -B -o -f backend/pom.xml test -pl co-bootstrap -am \
     "-Dtest=ArchitectureTest" "-Dsurefire.failIfNoSpecifiedTests=false" "-DfailIfNoTests=false"
 
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Time elapsed: 4.118 s -- in com.campusoverflow.architecture.ArchitectureTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Time elapsed: 3.944 s -- in com.campusoverflow.architecture.ArchitectureTest
 [INFO] BUILD SUCCESS
 ```
 
-### 22 个用例覆盖了什么
+> 注：`co-discovery-application` 的 67 个里，**29 个来自 `#93`/`#94`**（`SearchIndexProjectorTest` 12 + `NotificationProjectorTest` 11 + `NotificationServiceTest` 6）；本卡新增的是 `DiscoveryQueryServiceTest` 7 + `RelatedQuestionServiceTest` 10 + `SearchResultViewTest` 5 + `ProjectorIdempotencyTest` 16 = **38 个**（29 + 38 = 67）。
+
+### 本卡新增的 38 个用例覆盖了什么
 
 `DiscoveryQueryServiceTest`（7）
 
@@ -173,6 +185,32 @@ $ mvn -B -o -f backend/pom.xml test -pl co-bootstrap -am \
 | `exposesRoleAsString` | 角色以字符串暴露，不把 shared-kernel 枚举泄进 REST 契约 |
 | `viewCarriesAllFields` | 视图 11 个字段完整 |
 
+`ProjectorIdempotencyTest$SearchIndex`（9）—— 搜索投影器，`ProcessedEventStore` 按 `(eventId, consumer)` 去重
+
+| 用例 | 验证点 |
+| --- | --- |
+| `duplicateEditIsIgnored` | 重复编辑不会把同一段文本更新两次 |
+| `duplicateVoteIsIgnored` | 重复投票不会把 score 重复累加（**计数器无法回滚，比 insert 更危险**） |
+| `duplicateDeleteIsIgnored` | 重复删除不会把问题标记两次 |
+| `duplicateAcceptanceIsIgnored` | 重复采纳只标记一次 |
+| `duplicateBountyEventsAreIgnored` | 重复悬赏事件不重复切换标记 |
+| `everyEventTypeIsProcessedExactlyOnce` | 九类处理器各投两次，逐项断言只生效一次（**漏掉任何一处 `firstTime()` 守卫都会红**） |
+| `dedupKeyIsPerEventNotPerPayload` | 内容相同但 eventId 不同的事件都生效（**去重不能过度**） |
+| `dedupKeyIsScopedToThisConsumer` | 别的消费者处理过同一事件，本消费者仍要处理 |
+| `markProcessedTakesEventIdThenConsumer` | 端口契约：参数顺序是 `(eventId, consumer)`，四个方向组合钉死 |
+
+`ProjectorIdempotencyTest$NotificationCenter`（7）—— 通知投影器，`exists()` 按 `(sourceEventId, recipientId)` 去重
+
+| 用例 | 验证点 |
+| --- | --- |
+| `duplicateAnswerNotifiesOnce` | 重复回答事件只通知一次 |
+| `duplicateAcceptanceNotifiesOnce` | 重复采纳事件只通知一次 |
+| `duplicateBadgeNotifiesOnce` | 重复徽章事件只通知一次 |
+| `dedupKeyIncludesRecipientSoDistinctRecipientsAreKept` | 一条 @ 两人的评论投两次 → 仍「两人各一条」（不塌成 1 条、不涨成 4 条） |
+| `dedupKeyIsPerEventNotPerPayload` | 内容相同但 eventId 不同的事件都通知 |
+| `replayOnlyCollapsesSameRecipient` | 同一 eventId 通知不同收件人时都保留 |
+| `replayDoesNotTouchExistingRow` | 重放不改动已存在通知的已读状态与 id |
+
 ## 四、复现步骤
 
 ```powershell
@@ -202,3 +240,7 @@ $env:JAVA_HOME = "C:\Program Files\Java\jdk-21.0.10"
 3. **`mvn` 的 `-D` 参数在 PowerShell 下必须加双引号**。`-Dsurefire.failIfNoSpecifiedTests=false` 不加引号会被 PS 拆成两个参数，Maven 报 `Unknown lifecycle phase ".failIfNoSpecifiedTests=false"`。
 
 4. **`co-discovery-application` 原本没有 `src/test` 目录**。`Test-Path` 返回 False，需要从零建目录结构，`surefire` 一开始连 "no tests" 都不打印（目录不存在与目录为空是两种表现）。
+
+5. **两个投影器的幂等键不是同一个东西**。动手前先读了两个类的实现：`SearchIndexProjector` 用 `ProcessedEventStore.markProcessed(eventId, consumer)`（`(eventId, consumer)` 全局去重），`NotificationProjector` 用 `notifications.exists(eventId, recipientId)`（`(eventId, recipientId)` 按收件人去重）。若按「同一事件投两次只生效一次」这句话统一写断言，通知侧会写出「一个事件只能通知一个人」的错误期望——而 @ 提醒恰恰要通知多人。
+
+6. **`markProcessed` 的参数顺序写反后不会立刻暴露**。原始 TODO 注释是 `markIfAbsent(CONSUMER, e.eventId())`，方法名和参数顺序都不对。若照着抄，单消费者场景下去重仍然「看起来能用」（同一事件仍被折叠），只有第二个消费者处理同一事件时才会互相吃掉。因此单独写了 `markProcessedTakesEventIdThenConsumer` 用四个方向组合把契约钉住。

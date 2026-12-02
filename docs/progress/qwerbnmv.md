@@ -1,14 +1,13 @@
 # 代一鸣（qwerbnmv）的进度
 
-最后更新：2026-12-01
+最后更新：2026-12-02
 当前任务：`#61` T4-02 Discovery 查询用例（search / related）（批次 4）
-状态：进行中（第 1、2 部分完成；第 3 部分被 `#66`/`#67` 阻塞）
-卡在哪：`#61` 的第 3 部分「投影幂等测试」需要 `SearchIndexProjector` / `NotificationProjector` 有真实实现，而这两个类目前仍是 `TODO(S3)` 空实现，对应的 `kl1h` PR **#93**（`#66`）与 **#94**（`#67`）尚未合并（截至 2026-12-01 仍 OPEN，已开 40+ 小时）。这两个 PR 各自新建了 `SearchIndexProjectorTest` / `NotificationProjectorTest` 与 `fake/DiscoveryTestFixtures.java` / `fake/NotificationTestFixtures.java`，若由我再写一份必然文件级冲突，因此第 3 部分留待它们合并后处理。
+状态：三部分全部完成，待评审
+卡在哪：无阻塞。`#93`（`#66`）与 `#94`（`#67`）已于 2026-12-01 合并，两个投影器有了真实实现，第 3 部分据此补齐。
 下一步：
-- `#61` 的 PR 等评审后合并
-- `#66`/`#67` 合并后补第 3 部分投影幂等测试（或确认 `#93`/`#94` 已覆盖并只补遗漏场景）
+- `#61` 的 PR（#99）等评审后合并
 - `#65`（卡面写明时间紧可整卡不做）
-- 当前测试基线：`co-discovery-domain` **63 个测试全绿**、`co-discovery-application` **22 个测试全绿**（`DiscoveryQueryServiceTest` 7 + `RelatedQuestionServiceTest` 10 + `SearchResultViewTest` 5）；`co-identity-domain` **17 个**、`co-identity-application` **22 个**；`ArchitectureTest` 1/1；前端 `tsc --noEmit`、`vitest run`（29 passed）、`vite build` 均 exit=0
+- 当前测试基线：`co-discovery-domain` **63 个测试全绿**、`co-discovery-application` **67 个测试全绿**（`DiscoveryQueryServiceTest` 7 + `RelatedQuestionServiceTest` 10 + `SearchResultViewTest` 5 + `SearchIndexProjectorTest` 12 + `NotificationProjectorTest` 11 + `NotificationServiceTest` 6 + `ProjectorIdempotencyTest` 16）；`co-identity-domain` **17 个**、`co-identity-application` **22 个**；`ArchitectureTest` 1/1；前端 `tsc --noEmit`、`vitest run`（29 passed）、`vite build` 均 exit=0
 
 ## 已完成
 
@@ -23,8 +22,19 @@
   - **`total` 透传端口值而不是用本页条数**：`searchKeepsTotalFromPort` 用「本页 2 条、总数 57」验证 `total` 与 `totalPages()`（29）不被本页长度覆盖，否则前端分页条会以为只有 1 页
   - **测试替身文件命名为 `QueryTestFixtures` 而不是 `DiscoveryTestFixtures`**：`#93` 已经新建了同路径的 `fake/DiscoveryTestFixtures.java`（内含 `RecordingIndex` 与 `InMemoryProcessed`），同包同名类无法共存。改名后两个 PR 互不冲突，且我的替身专注读路径（`StubSearchPort` / `StubSearchIndex` / `StubIdentity`），职责也不重叠
   - **替身里写方法记成列表而不是抛异常**：`StubSearchIndex` 的 7 个写方法一律往 `unexpectedWrites` 里追加方法名。抛异常会掩盖「到底调了几次」这个信息，记成列表则能在断言里同时看清「调了没有」和「调了几次」
-  - **第 3 部分（投影幂等测试）为什么没做**：卡面要求「若 `T4-07`/`T4-08` 尚未合并，这部分测试可先写骨架并标注依赖，但不能删掉或跳过」。但 `#93`/`#94` 各自已经写了 `SearchIndexProjectorTest`（11 个用例，含 `duplicateEventIsIgnored`）与 `NotificationProjectorTest`（11 个），且它们修改的正是 `SearchIndexProjector`/`NotificationProjector` 与各自的 fake。我再写一份只能造出文件级冲突，合并顺序会变成「谁的 fake 覆盖谁」。因此本卡只做第 1、2 部分，第 3 部分等 `#93`/`#94` 合并后单独补（已在 PR 描述与本文件「卡在哪」写明）
+  - **第 3 部分（投影幂等测试）当时为什么没做**：卡面要求「若 `T4-07`/`T4-08` 尚未合并，这部分测试可先写骨架并标注依赖，但不能删掉或跳过」。但 `#93`/`#94` 各自已经写了 `SearchIndexProjectorTest`（11 个用例，含 `duplicateEventIsIgnored`）与 `NotificationProjectorTest`（11 个），且它们修改的正是 `SearchIndexProjector`/`NotificationProjector` 与各自的 fake。我再写一份只能造出文件级冲突，合并顺序会变成「谁的 fake 覆盖谁」。因此本卡先只做第 1、2 部分，第 3 部分等 `#93`/`#94` 合并后单独补（已在 PR 描述与本文件「卡在哪」写明）
   - 验证：`mvn -B -o -f backend/pom.xml test -pl co-discovery/co-discovery-application -am` → `co-shared-kernel` 2 / `co-discovery-domain` 63 / `co-discovery-application` **22**（7 + 10 + 5），全 0 Failures 0 Errors，BUILD SUCCESS；`ArchitectureTest` 1/1（`Time elapsed: 4.118 s`）
+
+- **2026-12-02**：`#61` 第 3 部分补齐：投影幂等测试（`ProjectorIdempotencyTest`，16 个用例）
+  - **两个投影器用的是两套不同的幂等机制，不能写成同一句话**：`SearchIndexProjector` 走 `ProcessedEventStore.markProcessed(eventId, consumer)`，键是 `(eventId, consumer)`，与收件人无关；`NotificationProjector` 走 `notifications.exists(eventId, recipientId)`，键是 `(sourceEventId, recipientId)`。对前者「重复投递只生效一次」意味着只写一次投影，对后者意味着「每个收件人各收到一条、且都不重复」。测试分成两个 `@Nested` 类分别钉住，若合并成一句断言就会掩盖真实差异
+  - **去重不能过度：内容相同但 eventId 不同的事件必须都生效**：用户发帖、删掉、再发一帖，正文一模一样但是两条真实业务事件。若实现按内容去重，第二帖永远不会进搜索索引。`dedupKeyIsPerEventNotPerPayload` 在搜索侧断言 `inserts` 有 2 条，在通知侧断言收到 2 条通知
+  - **去重键必须带 consumer**：搜索投影与通知投影会收到同一批事件，若去重键只有 eventId，先跑的消费者会把事件「吃掉」，后跑的永远收不到。`dedupKeyIsScopedToThisConsumer` 先手动 `processed.markProcessed("e-post", "some.other.consumer")` 再投递，断言本消费者仍然处理
+  - **`markProcessed` 的参数顺序单独钉一条**：`SearchIndexProjector` 原始 TODO 注释写的是 `markIfAbsent(CONSUMER, e.eventId())`，方法名和参数顺序都不对。照着抄写反后，去重仍然「看起来能用」（同一事件仍被折叠），只是不同消费者之间会互相吃掉对方的事件——这类 bug 只在多消费者场景暴露。`markProcessedTakesEventIdThenConsumer` 用四个方向的组合（同消费者同事件、同消费者异事件、异消费者同事件）把契约钉死
+  - **计数器的幂等比插入的幂等更值得单独钉**：`duplicateVoteIsIgnored` 单独测 score 不重复累加。score 是计数器，重复累加会让排序结果一路偏移且**无法回滚**；而 insert 重复顶多是多一条能被删掉的记录。`duplicateDeleteIsIgnored`、`duplicateAcceptanceIsIgnored`、`duplicateBountyEventsAreIgnored` 同理
+  - **九类事件全量重复投递一遍**：`everyEventTypeIsProcessedExactlyOnce` 用 `List<Runnable>` 把九个处理器各投两次，逐项断言「每类只生效一次」。单条用例只能证明某一条路径，这条能证明「所有处理器都记得加 `firstTime()` 守卫」——漏掉任何一处的 `if (!firstTime(e)) return;` 都会在这里红
+  - **通知侧：一个事件可以合法地通知多人**：`dedupKeyIncludesRecipientSoDistinctRecipientsAreKept` 用一条 @ 了两个人的评论投两次，断言结果仍是「两个人各一条」（既不能塌成 1 条，也不能涨成 4 条）。若去重键只有 eventId，第二个人就收不到通知
+  - **重放不能改动已读状态**：`replayDoesNotTouchExistingRow` 先投递、把通知标已读、再重放同一事件，断言 id 不变且 `read()` 仍为 `true`。实现里 `notify()` 是先 `exists()` 再 `save()`，这条钉住「命中已存在时直接 return 而不是覆盖」
+  - 验证：`mvn -B -o -f backend/pom.xml test -pl co-discovery/co-discovery-application -am` → `co-discovery-application` **67**（`DiscoveryQueryServiceTest` 7 + `RelatedQuestionServiceTest` 10 + `SearchResultViewTest` 5 + `SearchIndexProjectorTest` 12 + `NotificationProjectorTest` 11 + `NotificationServiceTest` 6 + `ProjectorIdempotencyTest` 16），全 0 Failures 0 Errors，BUILD SUCCESS；`ArchitectureTest` 1/1（`Time elapsed: 3.944 s`）；`git grep 'TODO.S3' -- backend` → **none（归零）**
 
 - **2026-11-30**：`#63` 前端体验升级：分页 / 骨架屏 / 错误重试 / Markdown 预览（PB-42）
   - **分页的 `page`/`size` 放 URL 而不是组件 state**：卡面要求「刷新不丢」，state 做不到；顺带解决分享链接与浏览器前进后退。`positiveInt()` 把 URL 值夹到合法范围（`?page=abc`、`?page=-3`、`?size=9999` 都要夹住，否则要么 400 要么一次拉几百条），上限 `MAX_SIZE = 50` 与后端 `PageRequest` 对齐；`page` 另有 `MAX_PAGE = 10_000` 的上界，否则 `?page=999999999` 会先原样打到后端算一次巨大 offset 再被越界纠正，那一次请求白花
