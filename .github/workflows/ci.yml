@@ -52,15 +52,15 @@ jobs:
           -Dsurefire.failIfNoSpecifiedTests=false
           -DfailIfNoTests=false
 
-      # 阶段 4：覆盖率门禁（domain.coverage.minimum，S0 为 0，逐 Sprint 提高）
+      # 阶段 4：覆盖率门禁（domain.coverage.minimum=0.70，批次 4 起为硬门禁，指导书 §8.3）
       - name: 覆盖率门禁
         run: mvn -B -f backend/pom.xml verify -DskipITs -Djacoco.skip=false
 
       # 阶段 5：集成测试（Testcontainers 拉起 MySQL + Redis）
-      # S0~S2 允许失败（业务尚未实现完）；S3 起删除 continue-on-error 改为硬门禁
-      - name: 集成测试（S0-S2 允许失败）
+      # 批次 4 起为硬门禁，指导书 §8.3。此前 continue-on-error: true 会把失败吞掉，
+      # 2026-12-03 实测合并前该步骤"成功"但 Testcontainers 根本没起来（errors=1）。
+      - name: 集成测试
         if: github.event_name == 'push'
-        continue-on-error: true
         run: mvn -B -f backend/pom.xml verify -Dsurefire.skip=true
 
       - name: 归档测试报告

@@ -39,8 +39,11 @@
              而 Docker 29 最低支持 1.40，集成测试必然失败（client version 1.32 is too old）。
              1.21.4 会先试 1.44、失败再回退 1.32。生产 jar 不含 testcontainers（scope=test）。 -->
         <testcontainers.version>1.21.4</testcontainers.version>
-        <!-- 领域层行覆盖率门禁（适应度函数 FF-4）。学生版初始为 0，Sprint 4 前应提升到 0.80 -->
-        <domain.coverage.minimum>0</domain.coverage.minimum>
+        <!-- 领域层行覆盖率门禁（适应度函数 FF-4）。学生版初始为 0，批次 4 起提为 0.70。
+             2026-12-03 实测四个 domain 模块行覆盖率：co-identity-domain 0.7786 /
+             co-qa-domain 0.8826 / co-reputation-domain 0.7195 / co-discovery-domain 0.9588。
+             0.80 目前达不到（reputation 0.7195、identity 0.7786 未达标），补测试后再提。 -->
+        <domain.coverage.minimum>0.70</domain.coverage.minimum>
     </properties>
 
     <dependencyManagement>
