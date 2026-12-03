@@ -1,15 +1,24 @@
 # 代一鸣（qwerbnmv）的进度
 
-最后更新：2026-12-02
+最后更新：2026-12-03
 当前任务：`#61` T4-02 Discovery 查询用例（search / related）（批次 4）
-状态：三部分全部完成，待评审
+状态：三部分全部完成 + 第 0 步缺陷修复 + CI 全量门禁，待评审
 卡在哪：无阻塞。`#93`（`#66`）与 `#94`（`#67`）已于 2026-12-01 合并，两个投影器有了真实实现，第 3 部分据此补齐。
 下一步：
-- `#61` 的 PR（#99）等评审后合并
+- `#61` 的 PR（#99）等 PO Approve（CI 已全绿，400 行已获 PO 批准不压缩）
 - `#65`（卡面写明时间紧可整卡不做）
-- 当前测试基线：`co-discovery-domain` **63 个测试全绿**、`co-discovery-application` **67 个测试全绿**（`DiscoveryQueryServiceTest` 7 + `RelatedQuestionServiceTest` 10 + `SearchResultViewTest` 5 + `SearchIndexProjectorTest` 12 + `NotificationProjectorTest` 11 + `NotificationServiceTest` 6 + `ProjectorIdempotencyTest` 16）；`co-identity-domain` **17 个**、`co-identity-application` **22 个**；`ArchitectureTest` 1/1；前端 `tsc --noEmit`、`vitest run`（29 passed）、`vite build` 均 exit=0
+- 当前测试基线：**全量 306 个**（`co-discovery-application` **68**、`co-discovery-domain` **63**、`co-qa-application` **38**、`co-qa-domain` 53、`co-reputation-application` 27、`co-reputation-domain` 15、`co-identity-application` 22、`co-identity-domain` 17、`co-shared-kernel` 2、`ArchitectureTest` 1）；前端 `tsc --noEmit`、`vitest run`（29 passed）、`vite build` 均 exit=0
 
 ## 已完成
+
+- **2026-12-03**：删除 CI 的 `SPRINT_MODULES` 白名单，阶段 2 / 阶段 4 改全量（tech-debt A9 收口，PO 批准方案 D）
+  - **问题**：`ci.yml` 顶部的 `SPRINT_MODULES` 是「当前 Sprint 必须全绿的模块」白名单，阶段 2（单元测试）与阶段 4（覆盖率门禁）都写 `-pl "$SPRINT_MODULES" -am`。白名单外的模块**测试在 CI 上一条都不执行**
+  - **实际盲区是 3 个模块 / 153 个测试**：`co-discovery-application` 68 + `co-discovery-domain` 63 + `co-identity-application` 22。`co-bootstrap` 的 `ArchitectureTest` 不在此列——阶段 3 用 `-pl co-bootstrap -am -Dtest=ArchitectureTest` 单独跑，一直在拦
+  - **为什么选删变量而不是加模块**：`#91` 的第 1 步与验收第 1 条写的就是「删掉该变量、`ci.yml` 里搜不到 `SPRINT_MODULES`」。按「往白名单加模块」的方向走，明天做 `#91` 还要再删一次，同一个文件改两遍。而且 `docs/team-agreement.md:30` 的 400 行约定并非门禁，`#91` 才是这条债的正式归宿，提前走到终态不浪费
+  - **改法**（`.github/workflows/ci.yml`）：删掉 `env.SPRINT_MODULES` 整块（含 4 行历史注释）；阶段 2 改 `mvn -B -f backend/pom.xml test`，步骤名从「单元测试（Sprint 范围）」改「单元测试」；阶段 4 去掉 `-pl "$SPRINT_MODULES" -am`，步骤名从「覆盖率门禁（Sprint 范围）」改「覆盖率门禁」。注释里也清掉这个变量名，保证 `git grep SPRINT_MODULES -- .github` 无命中
+  - **不改的**：阶段 3 架构检查（本来就是全量）、阶段 5 集成测试（Testcontainers 修复与门禁收紧属另一张卡 PR-B，不夹带）
+  - **验证**：`mvn -B -o -f backend/pom.xml test` 全量 27 模块 **306 全绿**、BUILD SUCCESS；`mvn -B -o -f backend/pom.xml verify -DskipITs -Djacoco.skip=false` 全量 BUILD SUCCESS 且 `All coverage checks have been met.`（阈值仍是 0，覆盖率数字见 PR 里的实测表）
+  - **同步更新的文档**：`docs/tech-debt.md` 的 A2 与 A9 标为完成并写明结论；`README.md` 的「质量门禁」代码块改成全量命令；`docs/adr/009-渐进式质量门禁.md` 顶部加状态更新块，说明该 ADR 的终态已到达、第 1/2 条与「演进计划」表是历史决策记录而第 3/4/5 条与红线仍然有效
 
 - **2026-12-02**：修复分页 `total` 被归零的读路径缺陷（Discovery + Q&A 同一缺陷两个实例）
   - **缺陷**：`DiscoveryQueryService.search` 与 `QuestionQueryService.list` 都在「本页为空」时返回 `PageResult.empty(page, size)`，而 `PageResult.empty` 的 `total` 恒为 0（`PageResult.java:13-15`）。但端口的 `COUNT(*)` 与当页查询是**两条独立 SQL**（`AbstractJdbcSearchAdapter.java:61` 与 `:63-67`、`JdbcQaReadModel.java:45` 与 `:46-48`），所以「本页为空、总数 57」是完全合法的状态——翻到超出范围的页、或筛选后行数变少时就会出现
