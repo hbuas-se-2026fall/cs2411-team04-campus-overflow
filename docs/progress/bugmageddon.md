@@ -1,15 +1,19 @@
 # PO（Bugmageddon）的进度
 
-最后更新：2026-11-27
-当前任务：`#70` Grafana 可观测面板（`#79` 已收尾，已提 PR）
-状态：待开工
-卡在哪：无
+最后更新：2026-12-03
+当前任务：`#101` 修复集成测试在 Docker 29 上的版本协商失败（`#91` 第 3 步的前置）
+状态：进行中（本 PR 只做前置修复，`#91` 第 1、2、3 步另开 PR）
+卡在哪：本机没装 Docker，`mvn verify` 跑不了，集成测试只能靠 CI 验证
 下一步：
+- 本 PR 合并后观察 3–5 次 develop push，确认「集成测试」步骤真绿（不是 `continue-on-error` 掩盖的假绿）
+- 绿了之后开 `#91` 第 2 步（覆盖率 `0` → `0.70`）与第 3 步（删 `continue-on-error`）
 - #70 Grafana：6 个面板，Docker 环境已通、5 个指标都能取到，无阻塞
-- #69 发布 v1.0.0：等 #61~#67 全部合完再做，是最后一步
+- #69 发布 v1.0.0：等 `#91` 收口后做
 - #71 答辩物料：可先攒素材，不必等代码
 
 ## 已完成
+
+- **2026-12-03**：`#101` **修复集成测试假绿**。`develop` 的 CI run `47073146896` 四 job 全 success，但下载 artifact 后发现 `TEST-com.campusoverflow.CampusOverflowFlowIT.xml` 是 `tests=1 errors=1`、`ContainerFetchException: Could not find a valid Docker environment`——「集成测试（S0-S2 允许失败）」步骤耗时仅 18 秒（真起 mysql 光启动就要 17–21 秒），失败被 `continue-on-error: true` 吞掉。**「端到端可跑」门禁一次都没真正通过过。** 根因是 Testcontainers 1.20.6（Spring Boot 3.4.5 BOM 默认）硬编码 Docker API 1.32，而 CI 的 Docker 29 最低要 1.40（日志原文 `client version 1.32 is too old. Minimum supported API version is 1.40`）。修法两处共 +10 行：`backend/pom.xml` 加 `<testcontainers.version>1.21.4</testcontainers.version>`；`CampusOverflowFlowIT.java` 加 `@MockitoBean SessionRevoker`（本 IT 排除了 `SessionAutoConfiguration`，`RedisIndexedSessionRepository` 不存在，`RedisSessionRevoker` 无法构造，光改 pom 会从 Docker 错误变成 `No qualifying bean` 错误）。本地实测：依赖树 `testcontainers:1.21.4` + `docker-java:3.4.2`（全 `test` scope）、`mvn test` **306 全绿**、`ArchitectureTest` 通过。本机无 Docker，集成测试无法本地复现，靠 CI 验证
 
 - **2026-11-21**：`#68` 质量门禁收口的第一部分——新增 `.github/CODEOWNERS`。背景：`#78` 发现容器部署链路自起始代码（`0128278`）起从未跑通，一共埋了 5 个问题（jar 名不匹配、prod 硬编码 `cookie.secure: true`、无 `.dockerignore`、nginx 启动时硬解析 backend、`npm install` 无 lock）。这类问题的共同点是**沉默失败**——CI 的镜像 job 只在 `main` 触发而 `main` 零提交，Docker 的 `COPY` glob 匹配 0 文件只警告不失败。CODEOWNERS 覆盖 `/deploy/`、`/.github/`、`**/src/main/resources/db/migration/`、`/backend/pom.xml` 四类路径，改动自动请求 PO 与技术负责人评审
 - **2026-11-18**：`#50` 前端联调验收 + 补齐声誉页。新增 `frontend/src/pages/ReputationPage.tsx`（`/users/:id` 路由，展示声誉、徽章、流水；`availablePoints` 为 null 时不显示积分，不渲染成 0）；`LeaderboardPage` 用户名改为链到声誉页；`QuestionDetailPage` 按 `permissions.canDelete` 增加删除按钮（`deleteQuestion` 从「定义了没人调」变为「有入口」）；`api.ts` 补 `ledger()` 与 `LedgerEntry` 类型；`http/auth-smoke.ps1` 从 85 行扩到 190 行，新增 reputation → ledger → leaderboard → bounty 四段，其中悬赏用「预期 403 REP-3001」验证权限门禁，末尾自动软删除本次创建的问题。`npm run typecheck` 与 `npm run build` 均 exit=0

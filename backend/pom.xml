@@ -35,6 +35,10 @@
         <commonmark.version>0.24.0</commonmark.version>
         <owasp-sanitizer.version>20240325.1</owasp-sanitizer.version>
         <jacoco.version>0.8.12</jacoco.version>
+        <!-- Testcontainers 1.20.6（Spring Boot 3.4.5 BOM 默认）在 Docker 29 上硬编码 API 1.32，
+             而 Docker 29 最低支持 1.40，集成测试必然失败（client version 1.32 is too old）。
+             1.21.4 会先试 1.44、失败再回退 1.32。生产 jar 不含 testcontainers（scope=test）。 -->
+        <testcontainers.version>1.21.4</testcontainers.version>
         <!-- 领域层行覆盖率门禁（适应度函数 FF-4）。学生版初始为 0，Sprint 4 前应提升到 0.80 -->
         <domain.coverage.minimum>0</domain.coverage.minimum>
     </properties>
