@@ -57,11 +57,17 @@ jobs:
         run: mvn -B -f backend/pom.xml verify -DskipITs -Djacoco.skip=false
 
       # 阶段 5：集成测试（Testcontainers 拉起 MySQL + Redis）
-      # 批次 4 起为硬门禁，指导书 §8.3。此前 continue-on-error: true 会把失败吞掉，
-      # 2026-12-03 实测合并前该步骤"成功"但 Testcontainers 根本没起来（errors=1）。
+      # 批次 4 起为硬门禁，指导书 §8.3。此前有三处把失败掩盖掉了：
+      #   ① continue-on-error: true —— 步骤失败不影响 job 结论；
+      #   ② if: github.event_name == 'push' —— push 只监听 main/develop/sprint/**，
+      #      所以 PR 阶段这步根本不跑，合并前永远拦不住；
+      #   ③ -Dsurefire.skip=true —— 这不是 surefire 的参数，单元测试照跑，等于没跳过。
+      # 2026-12-03 实测：合并前该步骤显示 success，但 artifact 里
+      # TEST-CampusOverflowFlowIT.xml 是 tests=1 errors=1（Testcontainers 根本没起来）。
+      # 这里用完整的 verify（单元测试会重跑一遍，约 30 秒），是为了让本步骤自包含、
+      # 单独看这一步就能判断集成测试是否真的跑过。
       - name: 集成测试
-        if: github.event_name == 'push'
-        run: mvn -B -f backend/pom.xml verify -Dsurefire.skip=true
+        run: mvn -B -f backend/pom.xml verify
 
       - name: 归档测试报告
         if: always()
