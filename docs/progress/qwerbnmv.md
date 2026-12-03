@@ -1,15 +1,58 @@
 # 代一鸣（qwerbnmv）的进度
 
-最后更新：2026-11-30
-当前任务：`#63` T4-04 前端体验升级：分页 / 骨架屏 / 错误重试 / Markdown 预览（批次 4）
-状态：待评审
-卡在哪：无
+最后更新：2026-12-03
+当前任务：`#61` T4-02 Discovery 查询用例（search / related）（批次 4）
+状态：三部分全部完成 + 第 0 步缺陷修复 + CI 全量门禁，待评审
+卡在哪：无阻塞。`#93`（`#66`）与 `#94`（`#67`）已于 2026-12-01 合并，两个投影器有了真实实现，第 3 部分据此补齐。
 下一步：
-- `#63` 的 PR 等评审后合并
-- 合并后按 Sprint 4 剩余推进：`#61`（等 kl1h 的 `#66`/`#67` 解除阻塞）、`#65`（卡面写明时间紧可整卡不做）
-- 当前测试基线：`co-identity-domain` **17 个测试全绿**、`co-identity-application` **22 个测试全绿**（`AdminUserServiceDisableTest` 9 + `UserCommandServiceUpdateProfileTest` 13）；`ArchitectureTest` 1/1；前端 `tsc --noEmit`、`vitest run`（29 passed）、`vite build` 均 exit=0
+- `#61` 的 PR（#99）等 PO Approve（CI 已全绿，400 行已获 PO 批准不压缩）
+- `#65`（卡面写明时间紧可整卡不做）
+- 当前测试基线：**全量 306 个**（`co-discovery-application` **68**、`co-discovery-domain` **63**、`co-qa-application` **38**、`co-qa-domain` 53、`co-reputation-application` 27、`co-reputation-domain` 15、`co-identity-application` 22、`co-identity-domain` 17、`co-shared-kernel` 2、`ArchitectureTest` 1）；前端 `tsc --noEmit`、`vitest run`（29 passed）、`vite build` 均 exit=0
 
 ## 已完成
+
+- **2026-12-03**：删除 CI 的 `SPRINT_MODULES` 白名单，阶段 2 / 阶段 4 改全量（tech-debt A9 收口，PO 批准方案 D）
+  - **问题**：`ci.yml` 顶部的 `SPRINT_MODULES` 是「当前 Sprint 必须全绿的模块」白名单，阶段 2（单元测试）与阶段 4（覆盖率门禁）都写 `-pl "$SPRINT_MODULES" -am`。白名单外的模块**测试在 CI 上一条都不执行**
+  - **实际盲区是 3 个模块 / 153 个测试**：`co-discovery-application` 68 + `co-discovery-domain` 63 + `co-identity-application` 22。`co-bootstrap` 的 `ArchitectureTest` 不在此列——阶段 3 用 `-pl co-bootstrap -am -Dtest=ArchitectureTest` 单独跑，一直在拦
+  - **为什么选删变量而不是加模块**：`#91` 的第 1 步与验收第 1 条写的就是「删掉该变量、`ci.yml` 里搜不到 `SPRINT_MODULES`」。按「往白名单加模块」的方向走，明天做 `#91` 还要再删一次，同一个文件改两遍。而且 `docs/team-agreement.md:30` 的 400 行约定并非门禁，`#91` 才是这条债的正式归宿，提前走到终态不浪费
+  - **改法**（`.github/workflows/ci.yml`）：删掉 `env.SPRINT_MODULES` 整块（含 4 行历史注释）；阶段 2 改 `mvn -B -f backend/pom.xml test`，步骤名从「单元测试（Sprint 范围）」改「单元测试」；阶段 4 去掉 `-pl "$SPRINT_MODULES" -am`，步骤名从「覆盖率门禁（Sprint 范围）」改「覆盖率门禁」。注释里也清掉这个变量名，保证 `git grep SPRINT_MODULES -- .github` 无命中
+  - **不改的**：阶段 3 架构检查（本来就是全量）、阶段 5 集成测试（Testcontainers 修复与门禁收紧属另一张卡 PR-B，不夹带）
+  - **验证**：`mvn -B -o -f backend/pom.xml test` 全量 27 模块 **306 全绿**、BUILD SUCCESS；`mvn -B -o -f backend/pom.xml verify -DskipITs -Djacoco.skip=false` 全量 BUILD SUCCESS 且 `All coverage checks have been met.`（阈值仍是 0，覆盖率数字见 PR 里的实测表）
+  - **同步更新的文档**：`docs/tech-debt.md` 的 A2 与 A9 标为完成并写明结论；`README.md` 的「质量门禁」代码块改成全量命令；`docs/adr/009-渐进式质量门禁.md` 顶部加状态更新块，说明该 ADR 的终态已到达、第 1/2 条与「演进计划」表是历史决策记录而第 3/4/5 条与红线仍然有效
+
+- **2026-12-02**：修复分页 `total` 被归零的读路径缺陷（Discovery + Q&A 同一缺陷两个实例）
+  - **缺陷**：`DiscoveryQueryService.search` 与 `QuestionQueryService.list` 都在「本页为空」时返回 `PageResult.empty(page, size)`，而 `PageResult.empty` 的 `total` 恒为 0（`PageResult.java:13-15`）。但端口的 `COUNT(*)` 与当页查询是**两条独立 SQL**（`AbstractJdbcSearchAdapter.java:61` 与 `:63-67`、`JdbcQaReadModel.java:45` 与 `:46-48`），所以「本页为空、总数 57」是完全合法的状态——翻到超出范围的页、或筛选后行数变少时就会出现
+  - **为什么必须修而不是「无害」**：前端 `QuestionListPage.tsx:82-88` 靠 `result.total > 0` 决定要不要纠正页码。`total` 变 0 → 不纠正 → 用户手改 URL 到第 10 页（实际只有 6 页）时显示「没有匹配的问题，换个关键词试试」，而实际有 57 条。演示被问「搜索怎么坏了」就是这个
+  - **改法是「本页为空就跳过 Identity」这个优化与「total 归零」解耦**：改成 `return new PageResult<>(List.of(), hits.total(), hits.page(), hits.size());`（Q&A 侧用 `rows.total()`）。原意「没有命中就不必再查 Identity」保留——测试断言 `identity.findUsersCalls` 仍为空
+  - **两个实例一起修**：只修 Discovery 会让 Q&A 问题列表页留着同样的坑，答辩换个页面就被问到。两处各一行 + 各一条测试
+  - **测试是新增，不是改旧用例**：`searchReturnsEmptyPageWhenNoHit` 与 `listDoesNotCacheEmptyResult` 的断言 `total().isZero()` **本身是对的**——它们用的夹具 `withHits()`（`QueryTestFixtures.java:38-42` 把 `total` 设成 `items.length`）与 stub 的 `filtered.size()` 都产生**合法 0**（真的没有命中），不是被压成 0。所以不能也不该改这两条断言（改了违反「不改已有断言」规约），只新增 `searchKeepsTotalWhenPageIsBeyondRange`（`total = 57`）与 `listKeepsTotalWhenPageIsBeyondRange`（`total = 1`）
+  - **先复现再修**：两个新用例在修复前分别报 `expected: 57L but was: 0L` 与 `expected: 1L but was: 0L`，修复后全绿。不留「改了但没证明原来真的错」的空白
+  - 验证：`mvn -B -o -f backend/pom.xml test` 全量 **306**（`co-shared-kernel` 2 / `co-identity-domain` 17 / `co-identity-application` 22 / `co-qa-domain` 53 / `co-qa-application` **38** / `co-reputation-domain` 15 / `co-reputation-application` 27 / `co-discovery-domain` 63 / `co-discovery-application` **68** / `ArchitectureTest` 1），全 0 Failures 0 Errors，BUILD SUCCESS
+
+- **2026-12-01**：`#61` T4-02 Discovery 查询用例：搜索与相关问题推荐（PB-39）
+  - **作者信息用 `findUsers` 批量取，不用 `findUser` 逐条查**：一页 20 条命中就是 20 次查询，是教科书级的 N+1。`authorIds()` 用 `LinkedHashSet` 而不是 `HashSet` 去重——去重是为了让 `IN (...)` 的参数列表不重复，用 `LinkedHashSet` 是为了让生成的 SQL 参数顺序稳定，出问题时能对着日志复现。测试里用 `findUsersCalls` 记录每次批量查询收到的 id 集合，直接断言「3 条命中只查 1 次、且 id 是去重后的 `[10, 11]`」
+  - **作者不存在时给「已注销用户」占位，不让整条搜索结果消失**：`SearchResultView.Author.of(id, null)` 返回 `(id, "已注销用户", "STUDENT", false)`。文案刻意与 `co-qa` 的 `AuthorView.of` 完全一致——两个上下文各写一份映射，若各自演化，同一个已注销用户会在「问题详情」和「搜索结果」里显示成两种说法。这条约定单独用 `SearchResultViewTest` 钉住，改文案时至少有一处会红。注意占位仍保留真实 id（不是 0），前端可能用它做跳转
+  - **`related` 的候选放大倍数 `CANDIDATE_MULTIPLIER = 2`**：端口 `findCandidatesSharingTags` 返回的是数据库能算的粗略序（共享标签数降序），而 `RelatedQuestionPolicy.rank` 还要按 Jaccard、得分、已采纳三级排序。若端口只给 `limit` 条，排序阶段没有换手余量——一个标签高度重合但得分低的问题会把真正该推荐的挤出候选集
+  - **`limit * 2` 必须防溢出**：`limit` 接近 `Integer.MAX_VALUE` 时直接相乘会溢出成负数，端口层拿到负数很可能拼出 `LIMIT -2` 这类非法 SQL。`candidateLimit()` 在乘法前先判 `limit > Integer.MAX_VALUE / CANDIDATE_MULTIPLIER`，溢出时夹到 `Integer.MAX_VALUE`。有专门用例 `relatedDoesNotOverflowCandidateLimit`
+  - **`limit <= 0` 返回空列表而不是抛异常**：REST 层的 `limit` 查询参数传 0 或负数属于「不要结果」，不是参数错误。同时这个短路发生在查端口之前——`relatedRespectsNonPositiveLimit` 断言 `tagQueries` 与 `candidateLimits` 都是空的，即一次查询都没发
+  - **标签为空时短路**：没有标签的问题谈不上「标签相似度」，直接返回空列表，不继续查候选（`relatedReturnsEmptyForUnknownQuestion` 断言 `candidateLimits` 为空）
+  - **空命中时不查 Identity**：`search` 在 `hits.items().isEmpty()` 时直接 `PageResult.empty(page, size)`，省一次无意义的 `findUsers` 往返
+  - **`total` 透传端口值而不是用本页条数**：`searchKeepsTotalFromPort` 用「本页 2 条、总数 57」验证 `total` 与 `totalPages()`（29）不被本页长度覆盖，否则前端分页条会以为只有 1 页
+  - **测试替身文件命名为 `QueryTestFixtures` 而不是 `DiscoveryTestFixtures`**：`#93` 已经新建了同路径的 `fake/DiscoveryTestFixtures.java`（内含 `RecordingIndex` 与 `InMemoryProcessed`），同包同名类无法共存。改名后两个 PR 互不冲突，且我的替身专注读路径（`StubSearchPort` / `StubSearchIndex` / `StubIdentity`），职责也不重叠
+  - **替身里写方法记成列表而不是抛异常**：`StubSearchIndex` 的 7 个写方法一律往 `unexpectedWrites` 里追加方法名。抛异常会掩盖「到底调了几次」这个信息，记成列表则能在断言里同时看清「调了没有」和「调了几次」
+  - **第 3 部分（投影幂等测试）当时为什么没做**：卡面要求「若 `T4-07`/`T4-08` 尚未合并，这部分测试可先写骨架并标注依赖，但不能删掉或跳过」。但 `#93`/`#94` 各自已经写了 `SearchIndexProjectorTest`（11 个用例，含 `duplicateEventIsIgnored`）与 `NotificationProjectorTest`（11 个），且它们修改的正是 `SearchIndexProjector`/`NotificationProjector` 与各自的 fake。我再写一份只能造出文件级冲突，合并顺序会变成「谁的 fake 覆盖谁」。因此本卡先只做第 1、2 部分，第 3 部分等 `#93`/`#94` 合并后单独补（已在 PR 描述与本文件「卡在哪」写明）
+  - 验证：`mvn -B -o -f backend/pom.xml test -pl co-discovery/co-discovery-application -am` → `co-shared-kernel` 2 / `co-discovery-domain` 63 / `co-discovery-application` **22**（7 + 10 + 5），全 0 Failures 0 Errors，BUILD SUCCESS；`ArchitectureTest` 1/1（`Time elapsed: 4.118 s`）
+
+- **2026-12-02**：`#61` 第 3 部分补齐：投影幂等测试（`ProjectorIdempotencyTest`，16 个用例）
+  - **两个投影器用的是两套不同的幂等机制，不能写成同一句话**：`SearchIndexProjector` 走 `ProcessedEventStore.markProcessed(eventId, consumer)`，键是 `(eventId, consumer)`，与收件人无关；`NotificationProjector` 走 `notifications.exists(eventId, recipientId)`，键是 `(sourceEventId, recipientId)`。对前者「重复投递只生效一次」意味着只写一次投影，对后者意味着「每个收件人各收到一条、且都不重复」。测试分成两个 `@Nested` 类分别钉住，若合并成一句断言就会掩盖真实差异
+  - **去重不能过度：内容相同但 eventId 不同的事件必须都生效**：用户发帖、删掉、再发一帖，正文一模一样但是两条真实业务事件。若实现按内容去重，第二帖永远不会进搜索索引。`dedupKeyIsPerEventNotPerPayload` 在搜索侧断言 `inserts` 有 2 条，在通知侧断言收到 2 条通知
+  - **去重键必须带 consumer**：搜索投影与通知投影会收到同一批事件，若去重键只有 eventId，先跑的消费者会把事件「吃掉」，后跑的永远收不到。`dedupKeyIsScopedToThisConsumer` 先手动 `processed.markProcessed("e-post", "some.other.consumer")` 再投递，断言本消费者仍然处理
+  - **`markProcessed` 的参数顺序单独钉一条**：`SearchIndexProjector` 原始 TODO 注释写的是 `markIfAbsent(CONSUMER, e.eventId())`，方法名和参数顺序都不对。照着抄写反后，去重仍然「看起来能用」（同一事件仍被折叠），只是不同消费者之间会互相吃掉对方的事件——这类 bug 只在多消费者场景暴露。`markProcessedTakesEventIdThenConsumer` 用四个方向的组合（同消费者同事件、同消费者异事件、异消费者同事件）把契约钉死
+  - **计数器的幂等比插入的幂等更值得单独钉**：`duplicateVoteIsIgnored` 单独测 score 不重复累加。score 是计数器，重复累加会让排序结果一路偏移且**无法回滚**；而 insert 重复顶多是多一条能被删掉的记录。`duplicateDeleteIsIgnored`、`duplicateAcceptanceIsIgnored`、`duplicateBountyEventsAreIgnored` 同理
+  - **九类事件全量重复投递一遍**：`everyEventTypeIsProcessedExactlyOnce` 用 `List<Runnable>` 把九个处理器各投两次，逐项断言「每类只生效一次」。单条用例只能证明某一条路径，这条能证明「所有处理器都记得加 `firstTime()` 守卫」——漏掉任何一处的 `if (!firstTime(e)) return;` 都会在这里红
+  - **通知侧：一个事件可以合法地通知多人**：`dedupKeyIncludesRecipientSoDistinctRecipientsAreKept` 用一条 @ 了两个人的评论投两次，断言结果仍是「两个人各一条」（既不能塌成 1 条，也不能涨成 4 条）。若去重键只有 eventId，第二个人就收不到通知
+  - **重放不能改动已读状态**：`replayDoesNotTouchExistingRow` 先投递、把通知标已读、再重放同一事件，断言 id 不变且 `read()` 仍为 `true`。实现里 `notify()` 是先 `exists()` 再 `save()`，这条钉住「命中已存在时直接 return 而不是覆盖」
+  - 验证：`mvn -B -o -f backend/pom.xml test -pl co-discovery/co-discovery-application -am` → `co-discovery-application` **67**（`DiscoveryQueryServiceTest` 7 + `RelatedQuestionServiceTest` 10 + `SearchResultViewTest` 5 + `SearchIndexProjectorTest` 12 + `NotificationProjectorTest` 11 + `NotificationServiceTest` 6 + `ProjectorIdempotencyTest` 16），全 0 Failures 0 Errors，BUILD SUCCESS；`ArchitectureTest` 1/1（`Time elapsed: 3.944 s`）；`git grep 'TODO.S3' -- backend` → **none（归零）**
 
 - **2026-11-30**：`#63` 前端体验升级：分页 / 骨架屏 / 错误重试 / Markdown 预览（PB-42）
   - **分页的 `page`/`size` 放 URL 而不是组件 state**：卡面要求「刷新不丢」，state 做不到；顺带解决分享链接与浏览器前进后退。`positiveInt()` 把 URL 值夹到合法范围（`?page=abc`、`?page=-3`、`?size=9999` 都要夹住，否则要么 400 要么一次拉几百条），上限 `MAX_SIZE = 50` 与后端 `PageRequest` 对齐；`page` 另有 `MAX_PAGE = 10_000` 的上界，否则 `?page=999999999` 会先原样打到后端算一次巨大 offset 再被越界纠正，那一次请求白花

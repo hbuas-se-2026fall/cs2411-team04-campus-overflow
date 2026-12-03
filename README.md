@@ -89,8 +89,8 @@ docker compose -f deploy/docker-compose.yml ps     # 期望 co-backend 为 Up (h
 ## 质量门禁
 
 ```bash
-# 单元测试（当前 Sprint 必须绿的模块，与 CI 的 SPRINT_MODULES 一致）
-mvn -B -f backend/pom.xml test -pl "co-shared-kernel,co-identity/co-identity-domain,co-qa/co-qa-domain,co-qa/co-qa-application,co-reputation/co-reputation-domain,co-reputation/co-reputation-application" -am
+# 单元测试（全量，27 个模块）
+mvn -B -f backend/pom.xml test
 
 # 架构约束（必须始终通过）
 mvn -B -f backend/pom.xml test -pl co-bootstrap -am -Dtest=ArchitectureTest -Dsurefire.failIfNoSpecifiedTests=false

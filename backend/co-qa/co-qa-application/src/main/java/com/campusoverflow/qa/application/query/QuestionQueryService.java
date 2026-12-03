@@ -51,7 +51,10 @@ public class QuestionQueryService {
 
         PageResult<QuestionRow> rows = readModel.listQuestions(courseId, page);
         if (rows.items().isEmpty()) {
-            return PageResult.empty(page.page(), page.size());
+            // 本意是「空结果不写缓存、也不必再查 Identity」，但 PageResult.empty 会把 total 一起归零。
+            // 读模型的 COUNT(*) 与当页查询是两条独立 SQL，「本页为空、总数 57」是合法状态
+            // （翻过界、或筛选后行数变少）。total 归零会让前端以为一条都没有，从而不再纠正页码。
+            return new PageResult<>(List.of(), rows.total(), page.page(), page.size());
         }
 
         Set<Long> authorIds = rows.items().stream().map(QuestionRow::authorId).collect(Collectors.toSet());

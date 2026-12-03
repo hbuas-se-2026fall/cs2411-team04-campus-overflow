@@ -17,15 +17,6 @@ concurrency:
 permissions:
   contents: read
 
-env:
-  # 当前 Sprint 内「必须全绿」的模块（逗号分隔，Maven -pl 语法）。
-  # 每个 Sprint 计划会后更新一次，只增不减，直到 S3 恢复全量。
-  #   S0: co-shared-kernel,co-identity/co-identity-domain
-  #   S1: 追加 co-qa/co-qa-domain,co-qa/co-qa-application（批次 2 完成）
-  #   S2: 追加 co-reputation/co-reputation-domain,co-reputation/co-reputation-application（批次 3 完成）
-  #   S3: 删除本变量，恢复全量 mvn test / verify
-  SPRINT_MODULES: co-shared-kernel,co-identity/co-identity-domain,co-qa/co-qa-domain,co-qa/co-qa-application,co-reputation/co-reputation-domain,co-reputation/co-reputation-application
-
 jobs:
   backend:
     name: 后端构建与验证
@@ -45,9 +36,12 @@ jobs:
       - name: 编译
         run: mvn -B -f backend/pom.xml clean compile
 
-      # 阶段 2：单元测试（只跑当前 Sprint 范围，未实现模块的断言不拦）
-      - name: 单元测试（Sprint 范围）
-        run: mvn -B -f backend/pom.xml test -pl "$SPRINT_MODULES" -am
+      # 阶段 2：单元测试（全量，27 个模块）
+      # 此前用模块白名单只跑部分模块，导致 co-discovery-application（68 个）、
+      # co-discovery-domain（63 个）、co-identity-application（22 个）共 153 个测试
+      # 从未在 CI 上执行过。四个限界上下文均已实现，白名单不再需要，故改全量。
+      - name: 单元测试
+        run: mvn -B -f backend/pom.xml test
 
       # 阶段 3：架构适应度函数（ArchUnit FF-1~FF-6，必须始终通过）
       - name: 架构约束检查
@@ -59,8 +53,8 @@ jobs:
           -DfailIfNoTests=false
 
       # 阶段 4：覆盖率门禁（domain.coverage.minimum，S0 为 0，逐 Sprint 提高）
-      - name: 覆盖率门禁（Sprint 范围）
-        run: mvn -B -f backend/pom.xml verify -DskipITs -Djacoco.skip=false -pl "$SPRINT_MODULES" -am
+      - name: 覆盖率门禁
+        run: mvn -B -f backend/pom.xml verify -DskipITs -Djacoco.skip=false
 
       # 阶段 5：集成测试（Testcontainers 拉起 MySQL + Redis）
       # S0~S2 允许失败（业务尚未实现完）；S3 起删除 continue-on-error 改为硬门禁
