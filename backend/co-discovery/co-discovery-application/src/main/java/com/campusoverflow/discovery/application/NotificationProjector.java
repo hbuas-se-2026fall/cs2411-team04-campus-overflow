@@ -16,6 +16,7 @@ import java.time.Instant;
 import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,10 +41,30 @@ public class NotificationProjector {
 
     private final NotificationRepository notifications;
     private final IdentityApi identity;
+    private final NotificationPushPort pushPort;
 
-    public NotificationProjector(NotificationRepository notifications, IdentityApi identity) {
+    /**
+     * 三参构造：生产环境由 Spring 注入真实的推送实现。
+     *
+     * <p>标注 {@code @Autowired} 是因为本类同时保留了二参构造——Spring 遇到多个构造器时
+     * 无法自行判断该用哪个，必须显式指定。
+     */
+    @Autowired
+    public NotificationProjector(NotificationRepository notifications, IdentityApi identity,
+                                 NotificationPushPort pushPort) {
         this.notifications = notifications;
         this.identity = identity;
+        this.pushPort = pushPort;
+    }
+
+    /**
+     * 二参构造：不给推送端口的场景（单元测试、或推送功能未启用的装配）。
+     *
+     * <p>保留它而不是让调用方都传 {@link NotificationPushPort#NOOP}，是因为投影器的核心职责
+     * 是「事件 → 通知」，推送只是可选副作用；测试不该为了构造对象而关心推送。
+     */
+    public NotificationProjector(NotificationRepository notifications, IdentityApi identity) {
+        this(notifications, identity, NotificationPushPort.NOOP);
     }
 
     @EventListener
@@ -109,7 +130,18 @@ public class NotificationProjector {
                 "/users/" + e.userId(), e.eventId(), e.occurredAt());
     }
 
-    /** 统一封装「判重 + 构造 + 落库」；唯一键 {@code (source_event_id, recipient_id)} 兜底。 */
+    /**
+     * 统一封装「判重 + 构造 + 落库 + 推送」；唯一键 {@code (source_event_id, recipient_id)} 兜底。
+     *
+     * <p><b>推送为什么放在这里而不是等事务提交之后：</b>放在这里意味着「通知还没提交就先告诉
+     * 前端有 1 条新通知」，极端情况下（提交失败回滚）前端会多算一条。反过来，若挂到
+     * {@code TransactionSynchronization.afterCommit}，代码要多一个回调、多一处「事务是否活跃」
+     * 的判断，而收益只是消除了一个毫秒级窗口——用户点进通知列表刷新一次就会纠正。
+     * 权衡后选简单实现，并把「建连时推绝对数」作为兜底基线（见 {@code NotificationPushPort}）。
+     *
+     * <p>推送失败不能影响落库结果，所以 {@code pushPort} 的实现自己吞掉异常（见
+     * {@code SseNotificationPusher}），这里不加 try/catch。
+     */
     private void notify(long recipientId, NotificationType type, String title, String link, String eventId,
                         Instant at) {
         if (notifications.exists(eventId, recipientId)) {
@@ -117,6 +149,7 @@ public class NotificationProjector {
             return;
         }
         notifications.save(Notification.create(recipientId, type, title, link, eventId, at));
+        pushPort.pushUnreadDelta(recipientId, 1);
     }
 
     private String name(long userId) {

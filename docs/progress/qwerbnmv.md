@@ -1,15 +1,30 @@
 # 代一鸣（qwerbnmv）的进度
 
-最后更新：2026-12-03
-当前任务：`#61` T4-02 Discovery 查询用例（search / related）（批次 4）
-状态：三部分全部完成 + 第 0 步缺陷修复 + CI 全量门禁，待评审
-卡在哪：无阻塞。`#93`（`#66`）与 `#94`（`#67`）已于 2026-12-01 合并，两个投影器有了真实实现，第 3 部分据此补齐。
+最后更新：2026-12-05
+当前任务：`#65` T4-06 通知红点 SSE + 问题列表压测（批次 4）
+状态：两项功能全部完成，待评审
+卡在哪：无阻塞。
 下一步：
 - `#61` 的 PR（#99）等 PO Approve（CI 已全绿，400 行已获 PO 批准不压缩）
-- `#65`（卡面写明时间紧可整卡不做）
-- 当前测试基线：**全量 306 个**（`co-discovery-application` **68**、`co-discovery-domain` **63**、`co-qa-application` **38**、`co-qa-domain` 53、`co-reputation-application` 27、`co-reputation-domain` 15、`co-identity-application` 22、`co-identity-domain` 17、`co-shared-kernel` 2、`ArchitectureTest` 1）；前端 `tsc --noEmit`、`vitest run`（29 passed）、`vite build` 均 exit=0
+- `#65` 的 PR 待开
+- 当前测试基线：**全量 325 个**（`co-discovery-application` **73**、`co-discovery-interfaces` **14**、`co-discovery-domain` **63**、`co-qa-application` **38**、`co-qa-domain` 53、`co-reputation-application` 27、`co-reputation-domain` 15、`co-identity-application` 22、`co-identity-domain` 17、`co-shared-kernel` 2、`ArchitectureTest` 1）；前端 `tsc --noEmit`、`vitest run`（**40 passed**）、`vite build` 均 exit=0
 
 ## 已完成
+
+- **2026-12-05**：`#65` T4-06 通知红点 SSE + 问题列表压测（PB-43 + PB-45）
+  - **SSE 用端口隔离框架类型**：新建 `NotificationPushPort`（`@FunctionalInterface`，`pushUnreadDelta(long, int)`），应用层只认这个抽象。`SseEmitter` 是 `spring-webmvc` 的类型，`co-discovery-application` 的 pom 里根本没有 spring-web，硬塞会破坏「应用层能脱容器单测」这条架构约束。具体用 SSE、WebSocket 还是长轮询由接口层决定
+  - **只推增量不推绝对数**，三个理由：① 推送发生在事务内，此时查 `countUnread` 会读到未提交行；② 多标签页各推绝对数会互相覆盖，晚到的旧值让红点倒着走，推 +1 让各标签页本地累加天然一致；③ 建连时单独推一条 `baseline` 把计数摆正
+  - **保留 `NotificationProjector` 的二参构造**（`this(notifications, identity, NotificationPushPort.NOOP)`），否则 `NotificationProjectorTest` 与 `ProjectorIdempotencyTest` 的现有调用全部编译失败——违反「不改已有测试」规约。三参构造加 `@Autowired`，因为 Spring 遇多构造器必须显式指定
+  - **心跳是实测发现必须加的**：最初的清理路径只有 `onCompletion`/`onTimeout`/`onError`/写失败四条。诊断脚本记录到浏览器 `Page.navigate` 会直接丢弃 `EventSource`，但容器**不会**因此回调 `onCompletion`——它要等这条异步请求真正要写数据时才察觉。结果每跳一次页面就留一条要等 30 分钟超时才回收的死连接。加 `@Scheduled(fixedDelay = 20_000)` 心跳后，僵尸存活时间从 30 分钟压到一个心跳周期（诊断记录：修复前 +5s/+20s/+91s 恒为 3 条；修复后 3 → 1 并长期稳定）。第二个好处是避免反代掐掉空闲连接
+  - **`remove` 必须幂等且用两参重载**：`Set.remove(emitter)` 的返回值判断是否真删掉，只在真删掉时 `decrementAndGet`，重复回调不会把 Gauge 减成负数；`connections.remove(userId, emitters)` 若写成单参，期间刚建立的新连接会被一起抹掉，那条连接从此收不到推送
+  - **`useEffect` 依赖 `me?.id` 而非整个 `me` 对象**：`AuthProvider.refresh()` 每次都 `setMe(await api.me())`，即使内容一样也是新引用，依赖对象会让 effect 每次刷新后重跑、SSE 断开重连一次。这个 bug 在开发模式下被 StrictMode 的双挂载掩盖，是靠服务端连接数日志才发现的
+  - **前端处理「基线与增量乱序」**：`unreadStream.ts` 用 `pendingDelta` 缓冲，基线未到时先攒着，基线落地时一次性补加（用例断言 5 + 2 = 7）。`close()` 后仍可能有排队事件送达，三个 handler 开头都加 `if (closed) return` 守卫
+  - **`EventSource` 能直接用**：会话凭证是 HttpOnly `SESSION` Cookie，同源自动携带。但若将来改 Bearer 头就走不通，需换 `fetch` + `ReadableStream`，已写进注释。`/stream` **不加进 permitAll**，未登录返回 401 而非空流
+  - **压测**：三档（10/50/100 并发 × 60 秒）共 202,878 次请求 **0 失败**，QPS 593.3 / 1,401.2 / 1,454.5，P99 31.1 / 69.9 / 145.3 ms。50 并发后吞吐饱和（并发翻倍 QPS 只涨 3.8%、延迟翻倍），瓶颈定位为本机单实例 + 压测脚本同机抢 CPU，**报告里明确不外推到生产容量**
+  - **缓存命中率 99.99%**（202,848 命中 / 30 回源）直接回答验收第 6 条。`RedisQuestionListCache` 新增 `co_qa_list_cache_total{result}` 计数器；踩坑：三个 Counter 各写不同 `description`，而 Micrometer 同名指标只有一条 HELP，导致 hit/miss 也显示成「读写异常次数」，改为共用同一句
+  - **SSE 验收三项实跑取证**：红点延迟 **309 ms**（要求 ≤1000）、断网 10 秒后连接数 1 → 1（增量 0，无重复连接）且推送仍生效、登出后 1 → 0 回到基线。取证脚本两个坑：① 两个标签页共享 Cookie 罐，登录 B 会覆盖 A，改用「浏览器页面收通知 + Node 独立 Cookie 罐发动作」；② 必须挑 A **本人提的**问题作答，第一次随手取列表第一条（王老师提的）出现「接口 200 但红点不动」的假阴性。登出必须点真实「退出」按钮，直接 `fetch('/auth/logout')` 不走 `setMe(null)`，effect 不清理
+  - **`load-test.ps1` 必须 UTF-8 with BOM**：PS 5.1 读无 BOM 脚本按 GBK 解码，中文注释被拆坏后报一连串假语法错误
+  - **验证**：后端 `mvn -B -o -f backend/pom.xml test` 全量 **325 全绿** —— `co-discovery-application` **73**（含新增 `NotificationProjectorPushTest` 5）、`co-discovery-interfaces` **14**（新增 `SseNotificationPusherTest` 14）、其余模块数字不变；前端 `tsc --noEmit` exit=0、`vitest run` **40 passed**（`unreadStream.test.ts` 11 + `markdown.test.ts` 29）
 
 - **2026-12-03**：删除 CI 的 `SPRINT_MODULES` 白名单，阶段 2 / 阶段 4 改全量（tech-debt A9 收口，PO 批准方案 D）
   - **问题**：`ci.yml` 顶部的 `SPRINT_MODULES` 是「当前 Sprint 必须全绿的模块」白名单，阶段 2（单元测试）与阶段 4（覆盖率门禁）都写 `-pl "$SPRINT_MODULES" -am`。白名单外的模块**测试在 CI 上一条都不执行**

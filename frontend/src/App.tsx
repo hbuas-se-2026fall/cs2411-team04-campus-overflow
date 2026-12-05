@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './auth';
 import { api } from './api';
+import { openUnreadStream } from './unreadStream';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { QuestionListPage } from './pages/QuestionListPage';
 import { QuestionDetailPage } from './pages/QuestionDetailPage';
@@ -26,13 +27,46 @@ function Header() {
   const navigate = useNavigate();
   const [unread, setUnread] = useState(0);
 
+  // 依赖 me?.id 而不是整个 me 对象：AuthProvider 每次 refresh() 都会 setMe(await api.me())，
+  // 即使内容一模一样也是新对象引用。依赖对象会让 effect 在每次刷新后重跑一遍，
+  // 也就是把 SSE 连接断开重连一次——实测一次页面加载能因此建出十几条连接，
+  // 服务端要等心跳才发现前面那些已经是僵尸。依赖 id 这个原始值则只有真正换账号才重跑。
+  const userId = me?.id;
+
   useEffect(() => {
-    if (!me) return;
-    const load = () => api.unreadCount().then((r) => setUnread(r.count)).catch(() => undefined);
-    load();
-    const timer = setInterval(load, 30_000);
-    return () => clearInterval(timer);
-  }, [me]);
+    if (userId === undefined) return;
+    let pollTimer: number | undefined;
+    let stream: { close: () => void } | undefined;
+
+    // 轮询兜底：SSE 不可用（浏览器不支持、被反代缓冲、连续重连失败、会话过期）时仍要更新红点。
+    // 30 秒是改造前的原值，保持与旧行为一致——SSE 通了就是秒级，没通就退回这个粒度。
+    const startPolling = () => {
+      if (pollTimer !== undefined) return;
+      const load = () => api.unreadCount().then((r) => setUnread(r.count)).catch(() => undefined);
+      load();
+      pollTimer = window.setInterval(load, 30_000);
+    };
+
+    // 先用 HTTP 拿一次准确值：SSE 建连到收到基线之间有空窗，这期间顶栏不该显示旧数字
+    api.unreadCount().then((r) => setUnread(r.count)).catch(() => undefined);
+
+    if (typeof EventSource === 'undefined') {
+      startPolling();
+      return () => { if (pollTimer !== undefined) window.clearInterval(pollTimer); };
+    }
+
+    stream = openUnreadStream({
+      onDelta: (delta) => setUnread((n) => n + delta),
+      onBaseline: (count) => setUnread(count),
+      // 放弃 SSE 后必须落回轮询，否则红点从此不动了
+      onGiveUp: () => startPolling(),
+    });
+
+    return () => {
+      stream?.close();
+      if (pollTimer !== undefined) window.clearInterval(pollTimer);
+    };
+  }, [userId]);
 
   return (
     <header className="topbar">
