@@ -5,10 +5,13 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -27,10 +30,10 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
  *   <li>正常结束 → {@code onCompletion}</li>
  *   <li>超过 30 分钟（与 {@code spring.session.timeout} 一致）→ {@code onTimeout}</li>
  *   <li>客户端断网/关页面，容器检测到写失败 → {@code onError}</li>
- *   <li>写事件时抛 {@link IOException}（容器还没来得及回调）→ 在 {@link #pushUnreadDelta} 里主动移除</li>
+ *   <li>写事件时抛异常（容器还没来得及回调）→ 在 {@link #pushUnreadDelta} 里主动移除</li>
  *   <li>心跳探测发现连接已死 → 在 {@link #heartbeat} 里主动移除</li>
  * </ol>
- * 前四条路都收敛到 {@link #remove}，它是幂等的（{@code Set.remove} 对不存在的元素返回 false），
+ * 五条路都收敛到 {@link #remove}，它是幂等的（{@code Set.remove} 对不存在的元素返回 false），
  * 所以重复回调不会把计数减成负数。
  *
  * <p><b>为什么必须有心跳（第 5 条）：</b>实测发现，浏览器做一次页面跳转（{@code Page.navigate}）
@@ -64,7 +67,27 @@ public class SseNotificationPusher implements NotificationPushPort {
      */
     static final long HEARTBEAT_INTERVAL_MS = 20_000L;
 
+    /**
+     * 单个用户最多保留几条连接。超出时淘汰最旧的一条。
+     *
+     * <p>没有上限时，一个脚本或 curl 循环就能把内存与心跳成本顶到线性增长——每条连接都占一个
+     * 未完成的异步请求、一个 {@code SseEmitter}、以及每 20 秒一次的写。正常用户开十几个标签页
+     * 已经很极端，取 10 作上限，超出说明是异常客户端。淘汰而不是拒绝，是为了不让「开了第 11 个
+     * 标签页」变成打不开页面的错误：踢掉最旧的那条，最新的照常可用。
+     */
+    static final int MAX_CONNECTIONS_PER_USER = 10;
+
     private final Map<Long, Set<SseEmitter>> connections = new ConcurrentHashMap<>();
+    /**
+     * 每条连接的注册序号，用来判定「谁最旧」。
+     *
+     * <p>不能靠 {@code ConcurrentHashMap.newKeySet()} 的迭代顺序：它的顺序取决于 hash，
+     * 既不保证插入顺序也不保证稳定。拿 {@code iterator().next()} 当「最旧」在某些 key 上
+     * 会淘汰刚建的那条，而留下最老的僵尸——这正是上限机制最不该发生的事。
+     * 用单调递增的序号记录建连先后，淘汰时取序号最小的那条，行为确定。
+     */
+    private final Map<SseEmitter, Long> registeredAt = new ConcurrentHashMap<>();
+    private final AtomicLong sequence = new AtomicLong();
     private final AtomicInteger activeConnections = new AtomicInteger();
     private final Counter pushed;
     private final Counter failed;
@@ -87,8 +110,36 @@ public class SseNotificationPusher implements NotificationPushPort {
      */
     public SseEmitter register(long userId) {
         SseEmitter emitter = new SseEmitter(EMITTER_TIMEOUT_MS);
-        connections.computeIfAbsent(userId, id -> ConcurrentHashMap.newKeySet()).add(emitter);
+
+        // 必须把 add 放进 compute 里，与 remove 的 computeIfPresent 争同一把 key 锁。
+        // 否则存在这个交错：remove 拿到旧 set、判空、把 key 删掉；register 之前
+        // computeIfAbsent 拿到的正是这个旧 set，add 进去后整条连接就落在了一个已经不在 map 里的
+        // set 上——推送永远找不到它，Gauge 却已经 +1，且再也不会 -1。
+        List<SseEmitter> evicted = new ArrayList<>(1);
+        long seq = sequence.incrementAndGet();
+        connections.compute(userId, (id, existing) -> {
+            Set<SseEmitter> emitters = existing == null ? ConcurrentHashMap.newKeySet() : existing;
+            while (emitters.size() >= MAX_CONNECTIONS_PER_USER) {
+                SseEmitter victim = oldestOf(emitters);
+                emitters.remove(victim);
+                evicted.add(victim);
+            }
+            emitters.add(emitter);
+            return emitters;
+        });
+        registeredAt.put(emitter, seq);
         activeConnections.incrementAndGet();
+
+        for (SseEmitter victim : evicted) {
+            registeredAt.remove(victim);
+            activeConnections.decrementAndGet();
+            log.warn("SSE 连接数达到上限 {}，淘汰一条旧连接 userId={}", MAX_CONNECTIONS_PER_USER, userId);
+            try {
+                victim.complete();
+            } catch (RuntimeException ignored) {
+                // 已经结束的 emitter 再 complete 会抛，忽略即可
+            }
+        }
 
         // 三条清理路径都指向同一个 remove；它幂等，重复回调不会把计数减成负数
         emitter.onCompletion(() -> remove(userId, emitter));
@@ -108,43 +159,110 @@ public class SseNotificationPusher implements NotificationPushPort {
             return;
         }
         for (SseEmitter emitter : emitters) {
-            try {
-                emitter.send(SseEmitter.event().name("unread").data(new UnreadDelta(delta)));
+            deliver(recipientId, emitter, SseEmitter.event().name("unread").data(new UnreadDelta(delta)));
+        }
+    }
+
+    /**
+     * 给一条连接写一个用户可见的事件（未读数增量、建连基线）。
+     *
+     * <p><b>为什么单独抽出来：</b>{@link #pushUnreadDelta} 与建连基线（{@code NotificationSseController}）
+     * 的失败处理必须完全一致——都是「记 failed → remove → completeWithError」，两处各写一遍迟早会漂移。
+     * 抽成一个方法后，两者的差别只剩「写什么事件」。
+     *
+     * <p><b>为什么兜 {@code RuntimeException} 而不只是 {@code IllegalStateException}：</b>端口契约
+     * 写着「推送失败不影响主流程」，而 {@code pushUnreadDelta} 的调用点在 {@code NotificationProjector}
+     * 的事务里。只要漏一种（例如 Jackson 序列化抛出的任意 RuntimeException），它就会冒泡到投影器 →
+     * 通知事务回滚 → OutboxRelay 重试 → 同一个异常再抛一次，形成循环。
+     *
+     * @return 写入成功返回 {@code true}
+     */
+    boolean deliver(long userId, SseEmitter emitter, SseEmitter.SseEventBuilder event) {
+        return send(userId, emitter, event, true);
+    }
+
+    /**
+     * 心跳探测：与 {@link #deliver} 走同一套失败处理，但成功不计入 {@code pushed}。
+     *
+     * <p>{@code co_notification_sse_pushed_total} 的含义是「用户可见的推送条数」。心跳 ping 只是
+     * 探活，如果也计入，指标会随在线时长线性膨胀，把「真实推送量」淹掉——那样这个指标就没法用了。
+     */
+    private void probe(long userId, SseEmitter emitter, SseEmitter.SseEventBuilder event) {
+        send(userId, emitter, event, false);
+    }
+
+    private boolean send(long userId, SseEmitter emitter, SseEmitter.SseEventBuilder event, boolean countPushed) {
+        try {
+            emitter.send(event);
+            if (countPushed) {
                 pushed.increment();
-            } catch (IOException | IllegalStateException e) {
-                // 连接已断（客户端关页面/断网）但容器还没回调 onError：主动摘掉，避免下次再写
-                failed.increment();
-                log.debug("SSE 推送失败，清理连接 userId={} 原因={}", recipientId, e.getMessage());
-                remove(recipientId, emitter);
-                try {
-                    emitter.completeWithError(e);
-                } catch (RuntimeException ignored) {
-                    // 已经结束的 emitter 再 complete 会抛，忽略即可
-                }
             }
+            return true;
+        } catch (IOException | RuntimeException e) {
+            failed.increment();
+            log.debug("SSE 写入失败，清理连接 userId={} 原因={}", userId, e.getMessage());
+            remove(userId, emitter);
+            try {
+                emitter.completeWithError(e);
+            } catch (RuntimeException ignored) {
+                // 已经结束的 emitter 再 complete 会抛，忽略即可
+            }
+            return false;
         }
     }
 
     /**
      * 幂等移除：不存在的连接直接返回 false，不影响计数。
      *
-     * <p>包级可见是为了让测试能直接验证「四条清理路径都收敛到这一个方法」这件事——
+     * <p>包级可见是为了让测试能直接验证「五条清理路径都收敛到这一个方法」这件事——
      * 容器的 {@code onCompletion}/{@code onTimeout}/{@code onError} 回调无法在单元测试里触发
      * （{@code ResponseBodyEmitter} 的回调由 Servlet 容器调用，不初始化 handler 就不会执行），
      * 而这三条路径的实现就是转调本方法。直接测它等价于测那三条，且不需要起容器。
+     *
+     * <p><b>为什么整段放进 {@code computeIfPresent}：</b>「删元素 → 判空 → 删 key」三步分开写不是
+     * 原子的。存在这个交错：remove 删掉旧 emitter 后 {@code isEmpty()} 为 true；同一用户的新连接
+     * 此时 {@code add} 进同一个 set；remove 再执行 {@code connections.remove(userId, emitters)}，
+     * 把这个<b>含新连接</b>的 set 从 map 里删掉。两参 {@code remove(key, value)} 只防「map 里的值
+     * 已被换成另一个 set」，防不住「往同一个 set 里 add」。用 {@code computeIfPresent} 把三步合成
+     * 一次按 key 原子的操作，register 也走同一把锁，交错就消失了。
      */
     void remove(long userId, SseEmitter emitter) {
-        Set<SseEmitter> emitters = connections.get(userId);
-        if (emitters != null && emitters.remove(emitter)) {
-            activeConnections.decrementAndGet();
-            log.info("SSE 连接关闭 userId={} 该用户剩余={} 全局剩余={}",
-                    userId, emitters.size(), activeConnections.get());
-            if (emitters.isEmpty()) {
-                // 用 remove(key, value) 而不是 remove(key)：期间可能刚好有新连接插进来，
-                // 无条件删 key 会把刚建立的连接从表里抹掉，那条连接从此收不到任何推送
-                connections.remove(userId, emitters);
+        boolean[] removed = {false};
+        connections.computeIfPresent(userId, (id, emitters) -> {
+            if (!emitters.remove(emitter)) {
+                // 不是这条连接（或已被移除），原样保留这个 set
+                return emitters;
+            }
+            removed[0] = true;
+            return emitters.isEmpty() ? null : emitters;
+        });
+        if (!removed[0]) {
+            return;
+        }
+        registeredAt.remove(emitter);
+        activeConnections.decrementAndGet();
+        Set<SseEmitter> remaining = connections.get(userId);
+        log.info("SSE 连接关闭 userId={} 该用户剩余={} 全局剩余={}",
+                userId, remaining == null ? 0 : remaining.size(), activeConnections.get());
+    }
+
+    /**
+     * 这批连接里最早建立的那条。按注册序号取最小值，不依赖集合的迭代顺序。
+     *
+     * <p>理论上不会为空（调用方保证 {@code emitters.size() >= MAX_CONNECTIONS_PER_USER >= 1}），
+     * 但并发下若某条连接在遍历途中被别的线程摘掉，仍取兜底值保证不死循环。
+     */
+    private SseEmitter oldestOf(Set<SseEmitter> emitters) {
+        SseEmitter oldest = null;
+        long oldestSeq = Long.MAX_VALUE;
+        for (SseEmitter candidate : emitters) {
+            long seq = registeredAt.getOrDefault(candidate, Long.MAX_VALUE);
+            if (seq < oldestSeq) {
+                oldestSeq = seq;
+                oldest = candidate;
             }
         }
+        return oldest == null ? emitters.iterator().next() : oldest;
     }
 
     /**
@@ -166,18 +284,9 @@ public class SseNotificationPusher implements NotificationPushPort {
         for (Map.Entry<Long, Set<SseEmitter>> entry : connections.entrySet()) {
             long userId = entry.getKey();
             for (SseEmitter emitter : entry.getValue()) {
-                try {
-                    emitter.send(SseEmitter.event().name("ping").data("1"));
-                } catch (IOException | IllegalStateException e) {
-                    // 这条连接已经死了（浏览器跳页/关标签/断网），主动摘掉
-                    log.debug("SSE 心跳失败，清理连接 userId={} 原因={}", userId, e.getMessage());
-                    remove(userId, emitter);
-                    try {
-                        emitter.completeWithError(e);
-                    } catch (RuntimeException ignored) {
-                        // 已经结束的 emitter 再 complete 会抛，忽略即可
-                    }
-                }
+                // 死连接（浏览器跳页/关标签/断网）在这里被发现并摘掉。
+                // 走 probe 而不是 deliver：心跳不计入 pushed，否则指标会随在线时长膨胀。
+                probe(userId, emitter, SseEmitter.event().name("ping").data("1"));
             }
         }
         int after = activeConnections.get();
@@ -190,6 +299,17 @@ public class SseNotificationPusher implements NotificationPushPort {
     public int countFor(long userId) {
         Set<SseEmitter> emitters = connections.get(userId);
         return emitters == null ? 0 : emitters.size();
+    }
+
+    /**
+     * 这条连接是否还挂在注册表里。包级可见，供测试验证「淘汰了谁」「新连接没被误删」。
+     *
+     * <p>不能只看 {@code countFor} 判断淘汰对象：数量相同但内容可能已被换掉，那正是
+     * P2-3 竞态的形态——计数对、连接错。
+     */
+    boolean holds(long userId, SseEmitter emitter) {
+        Set<SseEmitter> emitters = connections.get(userId);
+        return emitters != null && emitters.contains(emitter);
     }
 
     /** 全局活跃连接数，供健康检查与验收验证使用。 */

@@ -4,6 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.campusoverflow.discovery.interfaces.SseNotificationPusher.UnreadDelta;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -195,5 +202,93 @@ class SseNotificationPusherTest {
         assertThat(SseNotificationPusher.HEARTBEAT_INTERVAL_MS)
                 .isLessThan(SseNotificationPusher.EMITTER_TIMEOUT_MS);
         assertThat(SseNotificationPusher.HEARTBEAT_INTERVAL_MS).isEqualTo(20_000L);
+    }
+
+    @Test
+    @DisplayName("单用户连接数上限：开满后再开会淘汰最旧的一条，总数不超上限")
+    void registerBeyondLimitEvictsOldest() {
+        List<SseEmitter> opened = new ArrayList<>();
+        for (int i = 0; i < SseNotificationPusher.MAX_CONNECTIONS_PER_USER; i++) {
+            opened.add(pusher.register(USER_A));
+        }
+        assertThat(pusher.countFor(USER_A)).isEqualTo(SseNotificationPusher.MAX_CONNECTIONS_PER_USER);
+
+        SseEmitter newest = pusher.register(USER_A);
+
+        // 淘汰而非拒绝：总数不变、最新的那条在、最旧的那条被踢
+        assertThat(pusher.countFor(USER_A)).isEqualTo(SseNotificationPusher.MAX_CONNECTIONS_PER_USER);
+        assertThat(pusher.connectionCount()).isEqualTo(SseNotificationPusher.MAX_CONNECTIONS_PER_USER);
+        assertThat(newest).isNotNull();
+        assertThat(pusher.holds(USER_A, newest)).isTrue();
+        assertThat(pusher.holds(USER_A, opened.get(0))).isFalse();
+    }
+
+    @Test
+    @DisplayName("单用户上限只对该用户生效，不影响别人")
+    void limitIsPerUser() {
+        for (int i = 0; i < SseNotificationPusher.MAX_CONNECTIONS_PER_USER; i++) {
+            pusher.register(USER_A);
+        }
+        pusher.register(USER_B);
+
+        assertThat(pusher.countFor(USER_B)).isEqualTo(1);
+        assertThat(pusher.connectionCount()).isEqualTo(SseNotificationPusher.MAX_CONNECTIONS_PER_USER + 1);
+    }
+
+    @Test
+    @DisplayName("并发建连与断开：计数最终归零，不留幽灵连接（评审 P2-3）")
+    void concurrentRegisterAndRemoveEndsAtZero() throws Exception {
+        int rounds = 200;
+        ExecutorService pool = Executors.newFixedThreadPool(8);
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<?>> futures = new ArrayList<>();
+        for (int i = 0; i < rounds; i++) {
+            futures.add(pool.submit(() -> {
+                start.await();
+                SseEmitter emitter = pusher.register(USER_A);
+                pusher.remove(USER_A, emitter);
+                return null;
+            }));
+        }
+        start.countDown();
+        for (Future<?> f : futures) {
+            f.get(30, TimeUnit.SECONDS);
+        }
+        pool.shutdown();
+        assertThat(pool.awaitTermination(30, TimeUnit.SECONDS)).isTrue();
+
+        // 关键断言：一个都没漏
+        assertThat(pusher.countFor(USER_A)).isZero();
+        assertThat(pusher.connectionCount()).isZero();
+        assertThat(registry.get("co_notification_sse_connections").gauge().value()).isZero();
+    }
+
+    @Test
+    @DisplayName("建连与断开交错：新连接不会被旧连接的清理误删（评审 P2-3 的原始场景）")
+    void newConnectionSurvivesConcurrentCleanupOfOldOne() throws Exception {
+        SseEmitter old = pusher.register(USER_A);
+        CountDownLatch bothReady = new CountDownLatch(2);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+
+        Future<SseEmitter> creator = pool.submit(() -> {
+            bothReady.countDown();
+            bothReady.await();
+            return pusher.register(USER_A);
+        });
+        Future<?> remover = pool.submit(() -> {
+            bothReady.countDown();
+            bothReady.await();
+            pusher.remove(USER_A, old);
+            return null;
+        });
+
+        SseEmitter fresh = creator.get(30, TimeUnit.SECONDS);
+        remover.get(30, TimeUnit.SECONDS);
+        pool.shutdown();
+
+        // 无论谁先执行完，新连接都必须还在 map 里、且能被推送找到
+        assertThat(pusher.holds(USER_A, fresh)).isTrue();
+        assertThat(pusher.countFor(USER_A)).isEqualTo(1);
+        assertThat(pusher.connectionCount()).isEqualTo(1);
     }
 }

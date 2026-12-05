@@ -1,18 +1,44 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
+import { notifyUnreadChanged } from '../unreadBus';
 import type { Notification } from '../types';
 
 export function NotificationsPage() {
   const [items, setItems] = useState<Notification[]>([]);
+  const [notice, setNotice] = useState('');
 
   const load = () => api.notifications().then((p) => setItems(p.items)).catch(() => undefined);
   useEffect(() => { load(); }, []);
 
+  /**
+   * 标记已读后做三件事，缺一不可：
+   *
+   * <p>① 刷新列表，让条目变灰；
+   * <p>② 广播「未读数变了」，让顶栏立刻拉一次绝对数——SSE 通的时候服务端也会推负数增量，
+   * 但 SSE 没通时（被反代缓冲、已退回轮询、会话刚过期）那条推送到不了，红点会停住不动；
+   * <p>③ 给出可见反馈，否则用户点完不知道有没有生效。
+   *
+   * <p>顶栏拉的是绝对数而不是本地减一，所以即使 SSE 的增量同时到达也不会重复扣减。
+   */
+  const markAllRead = () => {
+    setNotice('');
+    api.readAll()
+      .then(({ updated }) => {
+        setNotice(updated > 0 ? `已标记 ${updated} 条为已读` : '没有未读通知');
+        notifyUnreadChanged();
+        return load();
+      })
+      .catch(() => setNotice('操作失败，请稍后重试'));
+  };
+
   return (
     <div className="form-page">
       <h1>通知</h1>
-      <button onClick={() => api.readAll().then(load)}>全部标记为已读</button>
+      <div className="toolbar">
+        <button onClick={markAllRead}>全部标记为已读</button>
+        {notice && <span className="muted">{notice}</span>}
+      </div>
       <ul className="plain">
         {items.map((n) => (
           <li key={n.id} className={n.read ? 'muted' : ''}>

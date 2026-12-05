@@ -22,6 +22,16 @@
 
 实测推送延迟 **309 ms**（验收要求 ≤ 1 秒）。
 
+**红点既能涨也要能降**：只推正向增量会让红点在「点开通知页」后一直挂着不消。
+所以 `NotificationService.markRead` / `markAllRead` 也推增量，delta 为负数（-1 / -affected），
+只在**真的从未读变已读**时推——重复点击不推，否则红点会越减越小甚至变负。
+`NotificationsPage` 动作成功后经 `unreadBus` 发一次「变了」信号，`Header` 收到后重新取绝对数。
+
+**另加一层常驻对账**：每 120 秒拉一次绝对数。两个原因——
+反代若吞掉 SSE 事件，连接看起来是好的、也不报错，红点会永久停住；
+推送发生在事务提交前的固有误差（见 `NotificationPushPort` 的「已知限制」）不会自己消失。
+间隔取 120 秒而非 30 秒：这是纠偏，不是主通路。
+
 ### 2. 问题列表压测
 
 `http/load-test.ps1` 三档压测，结果见 [docs/reports/load-test.md](../../reports/load-test.md)。
@@ -100,8 +110,40 @@
 **幂等性**：`remove` 用 `Set.remove(emitter)` 的返回值判断是否真的删掉了，
 只在真删掉时 `decrementAndGet`，所以重复回调不会把 Gauge 减成负数（有专门用例 `removeIsIdempotent` 覆盖）。
 
-**并发安全**：`connections.remove(userId, emitters)` 用的是**两参重载**。
-如果写成单参 `remove(userId)`，期间刚建立的新连接会被一起抹掉，那条连接从此收不到任何推送。
+**并发安全**：注册与摘除都走 `connections.compute(...)` / `computeIfPresent(...)`，
+抢的是同一个 key 上的锁。最初写的是 `connections.remove(userId, emitters)` 两参重载，
+评审指出它防不住一个交错：摘除线程判空为真之后、真正执行 `remove` 之前，
+注册线程往**同一个 set** 里 add 了新连接，随后整个 set 被删掉——
+新连接收不到推送，而 Gauge 已经 +1 且永不 -1。
+两参 `remove(key, value)` 只能防「值被换成另一个 set」，防不住「往同一个 set 里 add」。
+
+改法（`SseNotificationPusher#remove`）：
+
+```java
+boolean[] removed = {false};
+connections.computeIfPresent(userId, (id, emitters) -> {
+    if (!emitters.remove(emitter)) {
+        return emitters;              // 已经摘过了，保持原样
+    }
+    removed[0] = true;
+    return emitters.isEmpty() ? null : emitters;   // 空集合返回 null，等价于删除这个 key
+});
+if (!removed[0]) {
+    return;                            // 幂等：没真删掉就不动计数
+}
+activeConnections.decrementAndGet();
+```
+
+`register` 的 `add` 同样挪进 `compute(...)`，两个写操作才在同一把锁下互斥。
+有 `concurrentRegisterAndRemoveEndsAtZero`（200 轮 × 8 线程并发 register+remove）
+与 `newConnectionSurvivesConcurrentCleanupOfOldOne`（`CountDownLatch` 对齐两个线程）两个用例钉住。
+
+**每用户连接数上限 10 条**（评审 P3-2）。超限时**淘汰最旧一条**而不是拒绝新连接——
+不让「开第 11 个标签页」变成打不开页面。
+最旧判定不能靠 `Set` 的迭代顺序：`ConcurrentHashMap.newKeySet()` 的顺序取决于 hash，
+按 `iterator().next()` 会淘汰掉刚建的那条而留下僵尸（`registerBeyondLimitEvictsOldest`
+第一次跑就是这么失败的）。改为维护 `registeredAt: Map<SseEmitter, Long>` + `AtomicLong sequence`，
+按注册序号取最小。
 
 ## 三、为什么不推绝对未读数，只推增量
 
@@ -128,6 +170,37 @@
 | 2. 另一窗口操作后红点 1 秒内更新 | **309 ms** | `01-sse-realtime-badge.png`（顶栏红点显示 3） |
 | 3. 断网 10 秒恢复后重连且不重复 | 连接数 1 → 1（增量 0），重连后推送仍生效（红点 3 → 4） | `02-sse-after-reconnect.png` |
 | 4. 登出后 emitter 被清理 | 连接数 1 → 0，回到基线 | 日志 `SSE 连接关闭 userId=4 ... 全局剩余=0` |
+
+**评审后的复验**（`D:\dsh-mywork\verify-65-fixes.mjs`，走真实 nginx + backend，非 dev server）：
+
+```
+=== P1-1：已读后推负数增量 ===
+  [owner +10ms]   baseline {"count":1}
+  [owner +582ms]  unread   {"delta":1}
+  [owner +1524ms] unread   {"delta":-2}
+read-all -> 200 {"updated":2}
+流上收支: baseline=1 正向和=1 负向和=-2 合计=0，实际未读数=0
+P1-1: PASS
+
+=== P2-3：并发建连与断开 ===
+5 条连接建立后 gauge = 5
+已全部断开，等心跳收敛…
+收敛后 gauge = 0
+P2-3: PASS
+```
+
+**这个脚本前后错了四次，每次都值得记下来**：
+
+1. 指标打 `http://localhost/actuator/prometheus`（走 nginx）→ 404。nginx 只暴露
+   `/actuator/health`，prometheus 不在公开路由，这是有意的安全设计，不该为测试放开。
+   改为直连 `http://localhost:8080`。
+2. 客户端 `destroy()` 之后立刻读 gauge → 仍是非 0，误判 FAIL。容器要等下一次写失败
+   （心跳 20 秒）才发现连接没了。改成轮询等收敛。
+3. 复用了登录时那份 CSRF cookie 去写，间歇性 403 `AUTH-403-CSRF`。改成每次写之前
+   重新 `GET /api/v1/auth/csrf` 取一次令牌（与前端 `api.ts` 的行为一致）。
+4. 断言写的是「读 `before` 时刻的快照 > 0」，但 outbox relay 是异步投递——
+   读 unread-count 的那一刻通知可能还没落库，`before` 会是 0 而通知随后才从流上推过来。
+   改成断言「流上收支平衡」：`baseline + 正向和 + 负向和 == 已读后的真实未读数`。
 
 **取证方法上的两个关键点**（第一次都踩错了）：
 
@@ -166,10 +239,10 @@ mvn -B -o -f backend/pom.xml test -pl co-discovery/co-discovery-application,co-d
 | `co-reputation-domain` | 15 | |
 | `co-reputation-application` | 27 | |
 | `co-discovery-domain` | 63 | |
-| `co-discovery-application` | **73** | 含新增 `NotificationProjectorPushTest` 5 |
-| `co-discovery-interfaces` | **14** | 新增 `SseNotificationPusherTest` 14 |
+| `co-discovery-application` | **80** | 含新增 `NotificationProjectorPushTest` 5、`NotificationServicePushTest` 7 |
+| `co-discovery-interfaces` | **24** | `SseNotificationPusherTest` 18 + `NotificationSseControllerTest` 6 |
 | `co-bootstrap` | 1 | `ArchitectureTest` |
-| **合计** | **325** | 全绿，0 Failures / 0 Errors |
+| **合计** | **342** | 全绿，0 Failures / 0 Errors |
 
 > `co-qa-infrastructure` 没有 `src/test` 目录，缓存指标改动由端到端压测验证（见压测报告的
 > `/actuator/prometheus` 实测输出），不写单元测试——`RedisQuestionListCache` 的唯一逻辑是
@@ -180,7 +253,7 @@ mvn -B -o -f backend/pom.xml test -pl co-discovery/co-discovery-application,co-d
 
 ```
 tsc --noEmit            exit=0
-vitest run              40 passed（unreadStream.test.ts 11 + markdown.test.ts 29）
+vitest run              44 passed（unreadStream.test.ts 15 + markdown.test.ts 29）
 vite build              exit=0
 ```
 
@@ -192,11 +265,14 @@ vite build              exit=0
 | --- | --- |
 | `co-discovery/co-discovery-application/.../NotificationPushPort.java` | 新增（端口） |
 | `co-discovery/co-discovery-application/.../NotificationProjector.java` | 改（加推送） |
+| `co-discovery/co-discovery-application/.../NotificationService.java` | 改（已读推负数增量） |
 | `co-discovery/co-discovery-interfaces/.../SseNotificationPusher.java` | 新增（连接注册表 + 心跳） |
 | `co-discovery/co-discovery-interfaces/.../NotificationSseController.java` | 新增（`/stream`） |
 | `co-discovery/co-discovery-interfaces/pom.xml` | 改（加 micrometer-core） |
 | `co-discovery/co-discovery-application/src/test/.../NotificationProjectorPushTest.java` | 新增（5 用例） |
-| `co-discovery/co-discovery-interfaces/src/test/.../SseNotificationPusherTest.java` | 新增（14 用例） |
+| `co-discovery/co-discovery-application/src/test/.../NotificationServicePushTest.java` | 新增（7 用例） |
+| `co-discovery/co-discovery-interfaces/src/test/.../SseNotificationPusherTest.java` | 新增（18 用例） |
+| `co-discovery/co-discovery-interfaces/src/test/.../NotificationSseControllerTest.java` | 新增（6 用例） |
 | `co-qa/co-qa-infrastructure/.../RedisQuestionListCache.java` | 改（缓存指标） |
 | `co-qa/co-qa-infrastructure/pom.xml` | 改（加 micrometer-core） |
 
@@ -205,8 +281,16 @@ vite build              exit=0
 | 文件 | 性质 |
 | --- | --- |
 | `frontend/src/unreadStream.ts` | 新增（SSE 客户端） |
-| `frontend/src/unreadStream.test.ts` | 新增（11 用例） |
-| `frontend/src/App.tsx` | 改（`Header` 用 SSE，`useEffect` 依赖 `me?.id`） |
+| `frontend/src/unreadStream.test.ts` | 新增（15 用例） |
+| `frontend/src/unreadBus.ts` | 新增（跨组件「未读变了」信号） |
+| `frontend/src/App.tsx` | 改（`Header` 用 SSE，`useEffect` 依赖 `me?.id`，常驻对账） |
+| `frontend/src/pages/NotificationsPage.tsx` | 改（已读后发信号） |
+
+**部署**
+
+| 文件 | 性质 |
+| --- | --- |
+| `deploy/nginx.conf` | 改（SSE 专用 location） |
 
 **脚本与文档**
 
@@ -241,3 +325,17 @@ vite build              exit=0
 
 6. **压测脚本必须每个 worker 独立登录**。共享会话会让服务端在 session 上串行化，
    压出来的是锁竞争而不是接口性能。
+
+7. **`ConcurrentHashMap.newKeySet()` 的迭代顺序不是插入顺序**。按 `iterator().next()`
+   取「最旧连接」会淘汰掉刚建的那条（`registerBeyondLimitEvictsOldest` 就是这么失败的）。
+   要真按时间淘汰，得自己维护序号。
+
+8. **`SseEmitter.send` 有重载陷阱**。`send(event)` 与 `send(event, timeout)` 都是 public，
+   而清理逻辑只该挂在「真实推送」这一条路径上。把 `deliver` / `probe` 拆成两个方法、
+   用 `send(event, true)` 与 `send(event, false)` 区分是否计入 `pushed_total`——
+   否则心跳会随在线时长线性膨胀，把真实推送量淹掉。
+
+9. **写端到端脚本时，断言不要依赖「读快照的时机」**。outbox relay 是异步投递，
+   `read-all` 之后立刻读 `unread-count` 拿到的可能是投递前的旧值。
+   改用「流上收支平衡」这种自洽的断言（`baseline + Σ正向 + Σ负向 == 终值`），
+   与投递时序解耦。

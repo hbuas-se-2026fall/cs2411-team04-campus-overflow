@@ -5,7 +5,6 @@ import com.campusoverflow.shared.security.Actor;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import java.io.IOException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.MediaType;
@@ -31,8 +30,19 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
  * 反过来，如果将来把会话改成 {@code Authorization: Bearer} 头，这条路就走不通了——那时必须换
  * {@code fetch} 流式读取。前端注释里记了这条前提。
  *
- * <p><b>坑 3 — 连接生命周期。</b>清理逻辑集中在 {@link SseNotificationPusher}，四条路径
- * （完成/超时/错误/写失败）都收敛到同一个幂等移除方法。本类只负责建连与推基线。
+ * <p><b>坑 3 — 连接生命周期。</b>清理逻辑集中在 {@link SseNotificationPusher}，五条路径
+ * （完成/超时/错误/写失败/心跳探测失败）都收敛到同一个幂等移除方法。本类只负责建连与推基线。
+ *
+ * <p><b>已知限制（评审 P2-6）：</b>登出或管理员禁用账号时，<b>不会</b>主动关闭该用户已建立的
+ * SSE 连接。{@code RedisSessionRevoker} 删的是 Redis 里的会话记录，已经挂在容器里的异步请求
+ * 不受影响——其他标签页的红点会继续更新，直到客户端自己断开或 30 分钟超时。
+ *
+ * <p>不修的理由：① 红点推送的是「你有几条未读通知」，这些数据在账号被禁用前本就属于该用户，
+ * 泄露面为零；② 真要做需要把 {@code SessionRevoker} 与 {@code SseNotificationPusher} 串起来，
+ * 跨模块引入一个「会话失效」事件，而 {@code co-identity} 不应该依赖 {@code co-discovery}
+ * （{@code ArchitectureTest} 的 FF 规则也不允许）。若将来要做，正确的位置是共享内核里发一个
+ * {@code SessionRevokedEvent}，两个模块各自订阅——那是一次跨模块重构，不属于本卡范围。
+ * ③ 心跳会持续探测，会话失效后 {@code /stream} 的下一次写若被容器拒绝，连接会被正常清理。
  */
 @Tag(name = "通知 Notification")
 @RestController
@@ -71,10 +81,11 @@ public class NotificationSseController {
         SseEmitter emitter = pusher.register(actor.userId());
         try {
             long unread = notifications.unreadCount(actor);
-            emitter.send(SseEmitter.event().name("baseline").data(new UnreadBaseline(unread)));
-        } catch (IOException | IllegalStateException e) {
-            // 客户端在建连瞬间就断开，属于正常竞态，交给 onError/onCompletion 清理即可
-            log.debug("SSE 基线推送失败 userId={} 原因={}", actor.userId(), e.getMessage());
+            // 必须走 pusher.deliver 而不是直接 emitter.send：
+            // 写失败时的清理逻辑（摘连接 + completeWithError + 记 failed 计数）只有一处实现，
+            // 直接 send 会让这条失败路径绕过它，留下一条计数对不上的幽灵连接。
+            pusher.deliver(actor.userId(), emitter,
+                    SseEmitter.event().name("baseline").data(new UnreadBaseline(unread)));
         } catch (RuntimeException e) {
             // 读库失败：连接保留，前端退化为「0 + 增量」
             log.warn("SSE 基线查询失败 userId={}，连接保留", actor.userId(), e);

@@ -2,14 +2,34 @@
 
 最后更新：2026-12-05
 当前任务：`#65` T4-06 通知红点 SSE + 问题列表压测（批次 4）
-状态：两项功能全部完成，待评审
+状态：两项功能完成 + 评审意见（2 必改 + 4 建议 + P3 若干）已全部处理，待复审
 卡在哪：无阻塞。
 下一步：
 - `#61` 的 PR（#99）等 PO Approve（CI 已全绿，400 行已获 PO 批准不压缩）
-- `#65` 的 PR 待开
-- 当前测试基线：**全量 325 个**（`co-discovery-application` **73**、`co-discovery-interfaces` **14**、`co-discovery-domain` **63**、`co-qa-application` **38**、`co-qa-domain` 53、`co-reputation-application` 27、`co-reputation-domain` 15、`co-identity-application` 22、`co-identity-domain` 17、`co-shared-kernel` 2、`ArchitectureTest` 1）；前端 `tsc --noEmit`、`vitest run`（**40 passed**）、`vite build` 均 exit=0
+- `#65` 的 PR（#104）已推送评审修复，等 Tourbillion-ANG 复审
+- 当前测试基线：**全量 342 个**（`co-discovery-application` **80**、`co-discovery-interfaces` **24**、`co-discovery-domain` **63**、`co-qa-application` **38**、`co-qa-domain` 53、`co-reputation-application` 27、`co-reputation-domain` 15、`co-identity-application` 22、`co-identity-domain` 17、`co-shared-kernel` 2、`ArchitectureTest` 1）；前端 `tsc --noEmit`、`vitest run`（**44 passed**）、`vite build` 均 exit=0
 
 ## 已完成
+
+- **2026-12-05（评审后修正）**：`#65` 按评审意见补齐（PR #104）
+  - **P1-1 红点只涨不降**（评审的必改项，属实）：`NotificationsPage` 调 `api.readAll()` 只刷新列表，`Header` 的红点除了建连基线与 SSE 增量之外没有任何刷新入口，SSE 正常时红点只能加不能减。**服务端补负数增量**：`NotificationService.markRead` 在 `wasUnread` 为真时推 `-1`、`markAllRead` 在 `affected > 0` 时推 `-affected`；**前端补信号**：`NotificationsPage` 动作成功后经新建的 `unreadBus` 发一次「变了」，`Header` 收到后重新取绝对数。**发信号而不自己算减法**——页面只知道「动作发生了」，不知道服务端实际影响几条（可能 affected=0），自己减会和 SSE 推来的负数叠加减两次。两个「只在真变化时推」的判断也是必须的：重复点「标为已读」若每次都推 `-1`，红点会越减越小甚至变负
+  - **P1-2 nginx 没适配 SSE**（必改项，属实）：`deploy/nginx.conf` 的 `location /api/` 只有 `proxy_read_timeout 30s`，心跳 20 秒只差 10 秒余量，且没有关缓冲。新增 `location = /api/v1/notifications/stream`（精确匹配，优先级高于前缀匹配），四条差异各有理由：`proxy_buffering off`（nginx 默认攒满缓冲区才发，SSE 每条几十字节，攒满 4k 要等很久，红点看起来是死的）、`proxy_cache off`、`proxy_read_timeout 1h`、`proxy_http_version 1.1` + `proxy_set_header Connection ""`（1.0 不支持 chunked），外加 `gzip off`（gzip 会攒数据等压缩比）。**做了对照实验**：临时删掉 SSE 段重建容器 → 40 秒内**一个事件都收不到**（连响应头都没返回）；恢复后 baseline 16 ms、两次心跳 4.5 s / 24.5 s、存活 40 s 全通过
+  - **P2-3 丢连接竞态**（属实）：原 `remove` 是「`emitters.remove(emitter)` → `decrementAndGet` → 判空 → `connections.remove(userId, emitters)`」四步非原子。交错：摘除线程判空为真之后、真正执行 `remove` 之前，注册线程往**同一个 set** 里 add 了新连接，随后整个 set 被删掉 → 新连接收不到推送、Gauge 已 +1 且永不 -1。两参 `remove(key, value)` 只能防「值被换成另一个 set」，防不住「往同一个 set 里 add」。改法是把整个摘除塞进 `computeIfPresent`、把注册塞进 `compute`，两个写操作抢同一把 key 锁；用 `boolean[] removed` 带出「是否真删掉」再决定要不要动计数。新增 `concurrentRegisterAndRemoveEndsAtZero`（200 轮 × 8 线程）与 `newConnectionSurvivesConcurrentCleanupOfOldOne`（`CountDownLatch` 对齐两线程）两个用例钉住
+  - **P2-5 只 catch 两种异常**（属实）：原 catch 是 `IOException | IllegalStateException`，而调用点在 `NotificationProjector` 的事务里，漏一种就会冒泡 → 通知事务回滚 → OutboxRelay 重试 → 同一异常再抛一次形成循环。改为 `IOException | RuntimeException`，心跳同样改（任何未预期异常都不该让整个心跳循环中断）
+  - **P2-6 登出/禁用不关其他标签页 SSE**：**决定不修**，写进 `NotificationSseController` 的「已知限制」。三条理由：① 红点推的是「你有几条未读」，数据在账号被禁用前本就属于该用户，泄露面为零；② 真要做需把 `SessionRevoker` 与 `SseNotificationPusher` 串起来，而 `co-identity` 不应依赖 `co-discovery`（`ArchitectureTest` FF 规则也不允许），正确位置是共享内核发 `SessionRevokedEvent`、两模块各自订阅——那是跨模块重构；③ 心跳会持续探测，会话失效后下一次写若被容器拒绝，连接会被正常清理
+  - **P2-4 基线重复计数窗口**：不修，但在 `NotificationPushPort` 的 javadoc 写清「已知限制」与三个收敛点（重连必得新基线、标记已读推负数顺手拉回累计误差、刷新页面重新取绝对数），误差幅度个位数、只影响红点显示。彻底消除需 `TransactionSynchronization.afterCommit` + 事件序号
+  - **P3-2 每用户连接数无上限**：加 `MAX_CONNECTIONS_PER_USER = 10`，超限**淘汰最旧一条**而不是拒绝——不让「开第 11 个标签页」变成打不开页面。**最旧判定不能靠 `Set` 迭代顺序**：`ConcurrentHashMap.newKeySet()` 的顺序取决于 hash，按 `iterator().next()` 会淘汰掉刚建的那条而留下僵尸（`registerBeyondLimitEvictsOldest` 第一次跑就是这么失败的），改为维护 `registeredAt` + `AtomicLong sequence` 按序号取最小
+  - **P3-1 Controller 无测试**：新增 `NotificationSseControllerTest` 6 用例（`streamRegistersConnection` 走 MockMvc `request().asyncStarted()`、`streamPushesBaseline`、`streamPushesZeroBaseline`、`streamKeepsConnectionWhenUnreadCountFails`、`baselineFailureCleansUpThroughDeliver`、`baselinePayloadFieldName`）
+  - **P3-3 初始 HTTP 与 SSE 覆盖竞态**：`Header` 里加 `baselineReceived` 标志，SSE 已给过基线后早先发出的 `unreadCount` 响应不得覆盖它
+  - **P3-4 `JSON.parse` 无兜底**：`unreadStream.ts` 抽出 `readNumber(event, field)`，`try/catch` + `Number.isFinite` 双重校验。反代注入 HTML 错误页时 `JSON.parse` 会抛异常打断回调，`count` 为 `undefined` 会让红点显示 `NaN`。**坏载荷不能当基线用**：0 会抹掉红点。新增 4 个用例
+  - **P3-7 注释「四条路」**：实际五条，`NotificationSseController.java:34` 改「五条路径（完成/超时/错误/写失败/心跳探测失败）」
+  - **P3-8 体积数字错**：评审发现 `frontend/src/unreadStream.test.ts` 197 行被算进了「生产代码」。按 `git diff --numstat` 重新分类
+  - **顺手修的一处真实缺陷**：基线推送原来直接 `emitter.send(...)`，绕过了 `deliver` 里的清理逻辑（摘连接 + `completeWithError` + 记 failed 计数），写失败会留下计数对不上的幽灵连接。改为走 `pusher.deliver`
+  - **`deliver` / `probe` 拆分**：`send(event, true)` 计入 `pushed_total`，`send(event, false)` 不计。心跳用 `probe`——该指标的语义是「用户可见的推送条数」，心跳只是探活，计入会随在线时长线性膨胀把真实推送量淹掉。这个拆分是 `streamPushesBaseline` 断言 `pushed_total == 1.0` 失败后才想明白的
+  - **另加常驻对账**：`Header` 每 120 秒拉一次绝对数。两个原因——反代若吞掉 SSE 事件，连接看起来是好的也不报错，红点会永久停住；P2-4 的事务前推送误差不会自己消失。间隔取 120 秒而非 30 秒：这是纠偏不是主通路
+  - **端到端复验**（`verify-65-fixes.mjs`，走真实 nginx + backend 而非 dev server）：`baseline {"count":1}` → `{"delta":1}` → `read-all {"updated":2}` → `{"delta":-2}`，流上收支 `1 + 1 - 2 = 0` 且实际未读数 0；5 条并发连接 gauge 峰值 5、断开后收敛 0
+  - **这个脚本前后错了四次，都记进了交付记录**：① 指标打 nginx 的 `/actuator/prometheus` 404（nginx 只暴露 `/actuator/health`，有意如此），改直连 8080；② `destroy()` 后立刻读 gauge 误判 FAIL（容器要等心跳才发现），改轮询等收敛；③ 复用登录时的 CSRF cookie 间歇性 403，改成每次写前重新 `GET /auth/csrf`（与前端 `api.ts` 一致）；④ 断言依赖「读 `before` 快照的时机」，而 outbox relay 异步投递会让快照为 0，改成断言「流上收支平衡」与投递时序解耦
+  - **验证**：后端全量 **342 全绿**（`co-discovery-application` **80**、`co-discovery-interfaces` **24**，其余不变）；前端 `tsc --noEmit` exit=0、`vitest run` **44 passed**（`unreadStream.test.ts` 15 + `markdown.test.ts` 29）、`vite build` exit=0
 
 - **2026-12-05**：`#65` T4-06 通知红点 SSE + 问题列表压测（PB-43 + PB-45）
   - **SSE 用端口隔离框架类型**：新建 `NotificationPushPort`（`@FunctionalInterface`，`pushUnreadDelta(long, int)`），应用层只认这个抽象。`SseEmitter` 是 `spring-webmvc` 的类型，`co-discovery-application` 的 pom 里根本没有 spring-web，硬塞会破坏「应用层能脱容器单测」这条架构约束。具体用 SSE、WebSocket 还是长轮询由接口层决定

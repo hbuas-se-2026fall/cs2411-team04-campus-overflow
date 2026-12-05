@@ -21,13 +21,26 @@
 /** 连续失败多少次后放弃 SSE、退回轮询。 */
 const MAX_RETRIES = 5;
 
-/** SSE 事件的载荷形状，与服务端 `UnreadDelta` / `UnreadBaseline` 一一对应。 */
-interface UnreadDeltaPayload {
-  delta: number;
-}
-
-interface UnreadBaselinePayload {
-  count: number;
+/**
+ * 从事件里安全取出一个数字字段。
+ *
+ * <p>不能直接 `JSON.parse(...).count`：反代注入一段 HTML 错误页、服务端 500 返回纯文本、
+ * 或将来某个中间件改了载荷形状时，`JSON.parse` 会抛异常打断事件回调，`count` 为 `undefined`
+ * 则会让红点显示 `NaN`。两种都不该让一个显示用的小红点把页面搞坏，所以这里统一收口：
+ * 解析失败、字段缺失、不是有限数字，一律返回 `null` 由调用方跳过这一条。
+ *
+ * <p>载荷形状与服务端的 `UnreadBaseline` / `UnreadDelta` 一一对应：前者 `{count}`，后者 `{delta}`。
+ */
+function readNumber(event: Event, field: 'count' | 'delta'): number | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse((event as MessageEvent<string>).data);
+  } catch {
+    return null;
+  }
+  if (typeof parsed !== 'object' || parsed === null) return null;
+  const value = (parsed as Record<string, unknown>)[field];
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
 export interface UnreadStreamHandlers {
@@ -77,8 +90,11 @@ export function openUnreadStream(handlers: UnreadStreamHandlers): UnreadStream {
       // 组件已卸载时再 setState 会触发 React 警告，也可能把已重置的状态又改回旧值。
       if (closed) return;
       retries = 0;               // 收到任何一条服务端事件就说明链路是通的，重置退避
+      const count = readNumber(event, 'count');
+      // 载荷坏掉时不能当基线用：0 会把红点抹掉，NaN 会让 badge 显示「NaN」。
+      // 直接跳过这一条，等下一次重连或 HTTP 对账纠正（评审 P3-4）。
+      if (count === null) return;
       hasBaseline = true;
-      const { count } = JSON.parse((event as MessageEvent<string>).data) as UnreadBaselinePayload;
       handlers.onBaseline(count + pendingDelta);
       pendingDelta = 0;
     });
@@ -86,7 +102,8 @@ export function openUnreadStream(handlers: UnreadStreamHandlers): UnreadStream {
     source.addEventListener('unread', (event) => {
       if (closed) return;
       retries = 0;
-      const { delta } = JSON.parse((event as MessageEvent<string>).data) as UnreadDeltaPayload;
+      const delta = readNumber(event, 'delta');
+      if (delta === null) return;
       if (hasBaseline) {
         handlers.onDelta(delta);
       } else {

@@ -194,4 +194,57 @@ describe('unreadStream', () => {
     expect(() => stream.close()).not.toThrow();
     expect(giveUps).toHaveLength(1);    // 放弃只报一次
   });
+
+  describe('载荷容错（评审 P3-4）', () => {
+    /** 直接投递原始字符串，绕过 emit 的 JSON.stringify。 */
+    const emitRaw = (source: FakeEventSource, type: string, data: string) => {
+      (source as unknown as { listeners: Map<string, ((e: { data: string }) => void)[]> })
+        .listeners.get(type)
+        ?.forEach((h) => h({ data }));
+    };
+
+    it('基线载荷不是合法 JSON 时跳过，不抛异常也不改红点', () => {
+      open();
+      const source = FakeEventSource.instances[0];
+
+      expect(() => emitRaw(source, 'baseline', '<html>502 Bad Gateway</html>')).not.toThrow();
+      expect(baselines).toEqual([]);
+    });
+
+    it('基线缺 count 字段时跳过，不能把红点设成 NaN', () => {
+      open();
+      const source = FakeEventSource.instances[0];
+
+      emitRaw(source, 'baseline', '{"other":1}');
+      expect(baselines).toEqual([]);
+    });
+
+    it('count 不是有限数字时跳过（null / 字符串 / NaN 都不算数）', () => {
+      open();
+      const source = FakeEventSource.instances[0];
+
+      emitRaw(source, 'baseline', '{"count":null}');
+      emitRaw(source, 'baseline', '{"count":"3"}');
+      emitRaw(source, 'baseline', '{"count":null}');
+      expect(baselines).toEqual([]);
+
+      emitRaw(source, 'baseline', '{"count":4}');
+      expect(baselines).toEqual([4]);     // 好载荷照常生效
+    });
+
+    it('增量载荷坏掉时跳过，但基线仍然被认作已到达', () => {
+      open();
+      const source = FakeEventSource.instances[0];
+
+      emitRaw(source, 'unread', 'not-json');
+      expect(deltas).toEqual([]);
+
+      source.emit('baseline', { count: 2 });
+      // 坏增量不该被攒进 pendingDelta
+      expect(baselines).toEqual([2]);
+
+      source.emit('unread', { delta: 1 });
+      expect(deltas).toEqual([1]);        // 好增量照常累加
+    });
+  });
 });
