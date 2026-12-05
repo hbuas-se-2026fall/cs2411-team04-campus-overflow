@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.campusoverflow.identity.application.SessionRevoker;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Duration;
@@ -19,6 +20,7 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.testcontainers.containers.GenericContainer;
@@ -51,6 +53,12 @@ class CampusOverflowFlowIT {
     @ServiceConnection(name = "redis")
     static GenericContainer<?> redis = new GenericContainer<>(DockerImageName.parse("redis:7-alpine"))
             .withExposedPorts(6379);
+
+    // 本 IT 排除了 SessionAutoConfiguration（让 MockHttpSession 生效），因此容器里没有
+    // RedisIndexedSessionRepository，RedisSessionRevoker 无法构造。这里用 mock 顶替，避免整个上下文起不来。
+    // SessionRevoker 只在管理员禁用账号时使用，不在本 IT 的三条链路里。
+    @MockitoBean
+    SessionRevoker sessionRevoker;
 
     @Autowired
     MockMvc mvc;

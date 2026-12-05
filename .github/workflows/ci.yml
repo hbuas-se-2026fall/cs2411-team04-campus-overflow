@@ -17,15 +17,6 @@ concurrency:
 permissions:
   contents: read
 
-env:
-  # 当前 Sprint 内「必须全绿」的模块（逗号分隔，Maven -pl 语法）。
-  # 每个 Sprint 计划会后更新一次，只增不减，直到 S3 恢复全量。
-  #   S0: co-shared-kernel,co-identity/co-identity-domain
-  #   S1: 追加 co-qa/co-qa-domain,co-qa/co-qa-application（批次 2 完成）
-  #   S2: 追加 co-reputation/co-reputation-domain,co-reputation/co-reputation-application（批次 3 完成）
-  #   S3: 删除本变量，恢复全量 mvn test / verify
-  SPRINT_MODULES: co-shared-kernel,co-identity/co-identity-domain,co-qa/co-qa-domain,co-qa/co-qa-application,co-reputation/co-reputation-domain,co-reputation/co-reputation-application
-
 jobs:
   backend:
     name: 后端构建与验证
@@ -45,9 +36,12 @@ jobs:
       - name: 编译
         run: mvn -B -f backend/pom.xml clean compile
 
-      # 阶段 2：单元测试（只跑当前 Sprint 范围，未实现模块的断言不拦）
-      - name: 单元测试（Sprint 范围）
-        run: mvn -B -f backend/pom.xml test -pl "$SPRINT_MODULES" -am
+      # 阶段 2：单元测试（全量，27 个模块）
+      # 此前用模块白名单只跑部分模块，导致 co-discovery-application（68 个）、
+      # co-discovery-domain（63 个）、co-identity-application（22 个）共 153 个测试
+      # 从未在 CI 上执行过。四个限界上下文均已实现，白名单不再需要，故改全量。
+      - name: 单元测试
+        run: mvn -B -f backend/pom.xml test
 
       # 阶段 3：架构适应度函数（ArchUnit FF-1~FF-6，必须始终通过）
       - name: 架构约束检查
@@ -58,16 +52,28 @@ jobs:
           -Dsurefire.failIfNoSpecifiedTests=false
           -DfailIfNoTests=false
 
-      # 阶段 4：覆盖率门禁（domain.coverage.minimum，S0 为 0，逐 Sprint 提高）
-      - name: 覆盖率门禁（Sprint 范围）
-        run: mvn -B -f backend/pom.xml verify -DskipITs -Djacoco.skip=false -pl "$SPRINT_MODULES" -am
+      # 阶段 4：覆盖率门禁（domain.coverage.minimum=0.70，批次 4 起启用，指导书 §8.3）
+      - name: 覆盖率门禁
+        run: mvn -B -f backend/pom.xml verify -DskipITs -Djacoco.skip=false
 
       # 阶段 5：集成测试（Testcontainers 拉起 MySQL + Redis）
-      # S0~S2 允许失败（业务尚未实现完）；S3 起删除 continue-on-error 改为硬门禁
-      - name: 集成测试（S0-S2 允许失败）
-        if: github.event_name == 'push'
-        continue-on-error: true
-        run: mvn -B -f backend/pom.xml verify -Dsurefire.skip=true
+      # 批次 4 起启用，指导书 §8.3。此前有三处把失败掩盖掉了：
+      #   ① continue-on-error: true —— 步骤失败不影响 job 结论；
+      #   ② if: github.event_name == 'push' —— push 只监听 main/develop/sprint/**，
+      #      所以 PR 阶段这步根本不跑，合并前永远拦不住；
+      #   ③ -Dsurefire.skip=true —— 这不是 surefire 的参数，单元测试照跑，等于没跳过。
+      # 2026-12-03 实测：合并前该步骤显示 success，但 artifact 里
+      # TEST-CampusOverflowFlowIT.xml 是 tests=1 errors=1（Testcontainers 根本没起来）。
+      # 这里用完整的 verify（单元测试会重跑一遍），是为了让本步骤自包含、
+      # 单独看这一步就能判断集成测试是否真的跑过。实测该步骤 49 秒。
+      #
+      # 注意口径：本步骤现在是「CI 步骤级硬失败」——失败会让 job 变红，不再被掩盖。
+      # 但 protect-develop 规则集目前只有 deletion / non_fast_forward / pull_request
+      # 三条规则，required_status_checks 为空，所以 job 变红**不会阻止合并**。
+      # 也就是说这是「CI 会红」而不是「红就合不了」，合并门禁尚未启用。
+      # 答辩与文档里不要把它说成「合并门禁」，见 docs/status.md 的说明。
+      - name: 集成测试
+        run: mvn -B -f backend/pom.xml verify
 
       - name: 归档测试报告
         if: always()

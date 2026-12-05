@@ -1,19 +1,28 @@
 # 项目进度总览
 
 > **维护人：只有 PO 修改这一页**，其他人只读。
-> 最后更新：2026-11-18
+> 最后更新：2026-12-04
 > 各成员的细节在 `docs/progress/<GitHub用户名>.md`，本页只做汇总。如果用户还没告诉你他的 github 用户名，让他告诉你（强制他保证正确）。
 > 规则见 `docs/progress/README.md`（你作为 AI 必须认真读）。
 
 ## 当前阶段
 
-**第 3 批 · Sprint 3 · 🟡 主体完成（8 张卡已完成 4 张）**
+**第 4 批 · Sprint 4 · 🟢 主体完成（Discovery 已全部实现，门禁已收口）**
 
-- 批次 1 已关闭（2026-11-09），`co-qa-domain` **53/53 全绿**
-- 批次 2 已关闭（2026-11-15），9 张卡全部完成
-- 批次 3 的 **8 张任务卡（#32、#45–#51）已完成 4 张**（#45–#48 全部合并），`#49`/`#50`/`#51`/`#32` 待做
-- **Reputation 上下文 TODO 已归零**：`co-reputation-domain` 15/15、`co-reputation-application` 27/27，共 **42 个测试全绿**
-- 剩余待实现方法：**14 个，全部在 Discovery**（`SearchQuery` 2 / `RelatedQuestionPolicy` 2 / `MentionParser` 1 / `Notification` 2 / `DiscoveryQueryService` 2 / `NotificationService` 5）
+- 批次 1/2/3 均已关闭（2026-11-09 / 2026-11-15 / 2026-11-18）
+- **四个限界上下文的 TODO 已全部归零**（`git grep 'Exception(.TODO' -- 'backend/*.java'` 返回空），含 Discovery 的 22 个方法（7 个 `DiscoveryQueryService`/`NotificationService` + 15 个空监听器）
+- **CI 全量执行 306 个单元测试**，不再有模块白名单；`co-discovery-*` 与 `co-identity-application` 的 153 个测试首次进入 CI
+- **集成测试真的跑起来了**：Testcontainers 1.20.6 → 1.21.4 + `@MockitoBean SessionRevoker`（PR #102），artifact 为 `tests=3 errors=0 failures=0`
+- 剩余工作不是「补实现」，而是交付物：`#69` 发布 v1.0.0、`#70` Grafana、`#71` 答辩物料、`#72` Scrum 记录、`#75` ADR-011
+
+## 2026-12-04 事件记录
+
+- **质量门禁收口（`#91`，取代 `#68`，PR #103）**：`#68` 于 2026-11-21 被 PR #81 误关（只做了六条验收里的第 5 条就写了 `Closes #68`），未完成的三步由 `#91` 承接，**本卡取代 `#68`**。`#68` 保持关闭状态，不再重开。
+- **CI 白名单已删除（PR #99）**：`ci.yml` 里的 `SPRINT_MODULES` 移除，阶段 2/4 改全量 `mvn test`。此前 `co-discovery-application`（68 个）、`co-discovery-domain`（63 个）、`co-identity-application`（22 个）共 **153 个测试从未在 CI 上执行过**；改后 CI 实跑 **306 个单元测试**。同时 `DiscoveryQueryService` / `NotificationService` 落地，**全仓 TODO 归零**。
+- **领域层覆盖率门禁启用（PR #103）**：`backend/pom.xml` 的 `domain.coverage.minimum` 由 `0` 提为 **`0.70`**，四个 `*-domain` 模块都引用该属性。实测行覆盖：`co-qa-domain` 0.8826、`co-discovery-domain` 0.9588、`co-identity-domain` 0.7786、`co-reputation-domain` 0.7195（余量最薄，见 `docs/tech-debt.md` A11）。
+- **集成测试变「步骤级硬失败」（PR #103）**：`continue-on-error: true`、`if: github.event_name == 'push'`、无效的 `-Dsurefire.skip=true` 三处一并删除，改为完整 `mvn verify`。集成测试此前在 PR 阶段**根本不执行**，且在 `develop` 上一直是假绿（artifact 里 `tests=1 errors=1`，Testcontainers 从未起来）；根因由 PR #102 修掉，现在 PR 上真跑且 artifact 为 `tests=3 errors=0 failures=0`。
+- **三次反向验证已完成（`#91` 验收第 4 条）**：单元测试（run `47315622452`）、覆盖率（`47316939231`）、集成测试（`47317963495`）逐个改坏 → 确认变红 → 还原 → 确认变绿，最终 run `47319150718` 五步全绿，`git diff` 为空。
+- ⚠️ **口径说明**：`protect-develop` 规则集目前只有 `deletion` / `non_fast_forward` / `pull_request` 三条规则，`required_status_checks` 为空。所以上述门禁是「**CI 会红**」，**不是「红了就合不了」**——合并门禁尚未启用。答辩与文档里请按这个口径说。
 
 ### 2026-11-18 事件记录
 
@@ -42,18 +51,18 @@
 | --- | --- | --- |
 | 1 | 无（现在就能开） | ✅ 已完成（2026-11-09） |
 | 2 | Q&A 领域测试全绿 | ✅ 已完成（2026-11-15，9/9 张卡） |
-| 3 | 应用层测试绿 | 🟡 主体完成（2026-11-18）：#45–#48 已合并，#49 CI 门禁（本卡）、#50 前端联调、#51 演示脚本、#32 错误码表待做 |
-| 4 | Q&A 闭环可演示 | 🟡 门禁已达成（Reputation 42 个测试全绿 + CI 已纳入），待排卡 |
-| 5 | 端到端可跑 | ⬜ 未开始（Discovery 14 个 TODO 全在这里） |
+| 3 | 应用层测试绿 | ✅ 已完成（2026-11-18）：#45–#51 与 #32 全部合并 |
+| 4 | Q&A 闭环可演示 | ✅ 已完成（2026-12-04）：Discovery 22 个方法落地，全仓 TODO 归零，CI 全量 306 测试 + 3 集成测试全绿 |
+| 5 | 端到端可跑 | 🟡 进行中：门禁已达成，剩交付物（`#69` 发布 / `#70` Grafana / `#71` 答辩物料） |
 
 ## 成员进度
 
 | 成员 | 当前任务 | 状态 | 详见 |
 | --- | --- | --- | --- |
-| PO（Bugmageddon） | `#49` CI 纳入 `co-reputation` | 🟡 已提 PR | `docs/progress/bugmageddon.md` |
-| 代一鸣（qwerbnmv） | `#45` / `#46` | ✅ 两张全部合并（PR #52 / #53） | `docs/progress/qwerbnmv.md` |
-| 谢守航（kl1h） | `#47` / `#48` | ✅ 两张全部合并（PR #54 / #55） | `docs/progress/kl1h.md` |
-| 王子昂（Tourbillion-ANG） | `#32` 错误码对照表 / `#51` 演示脚本 + ADR-010 | ⬜ 未开工 | `docs/progress/tourbillion-ang.md` |
+| PO（Bugmageddon） | `#91` 质量门禁收口（PR #103） | 🟡 已提 PR，待评审 | `docs/progress/bugmageddon.md` |
+| 代一鸣（qwerbnmv） | 技术兜底 / 评审 | ✅ 核心领域全部合并（PR #52 / #53 / #99 / #102） | `docs/progress/qwerbnmv.md` |
+| 谢守航（kl1h） | Discovery 应用层 | ✅ 全部合并（PR #93 / #94 / #95 等） | `docs/progress/kl1h.md` |
+| 王子昂（Tourbillion-ANG） | `#72` Scrum 记录 / `#75` ADR-011 | 🟡 两张 PR 待评审（#100 / #98） | `docs/progress/tourbillion-ang.md` |
 
 > **每人同时只做 1 张**，做完自己从 `Ready` 拉下一张。开工前必须把卡片拖到 `进行中`。
 
@@ -125,9 +134,9 @@
 
 ## 进行中
 
-- **批次 3 主体完成**（2026-11-18）：Reputation 上下文 34 个 TODO 全部清零，42 个测试全绿并已纳入 CI
-- 剩 `#49`（CI 门禁，本卡）、`#50`（前端联调验收）、`#51`（演示脚本 + ADR-010）、`#32`（错误码对照表 60 条）
-- 批次 4 解锁条件已满足，待排卡（但 Discovery 14 个 TODO 属批次 5，需先决定是否砍）
+- **批次 4 主体完成**（2026-12-04）：Discovery 22 个方法全部落地，全仓 TODO 归零；CI 全量 306 个单元测试 + 3 个集成测试全绿
+- `#103`（覆盖率 0.70 + 集成测试硬门禁）待评审合并，合并后 `#91` 自动关闭
+- `#100`（Scrum 记录 `#72`）、`#98`（ADR-011 `#75`）待评审
 
 ## 卡住的
 
@@ -135,9 +144,10 @@
 
 ## 下一步
 
-1. **合并 `#49` 的 PR**（CI 纳入 `co-reputation`）——合并后 Reputation 的 42 个测试才真正受门禁保护
-2. **王子昂开工 `#32`**（错误码对照表，**60 条**：QA 24 / ID 23 / REP 11 / DIS 2）——他手上还有 `#51`，按 `AGENTS.local.md` 设 48 小时检查点
-3. **PO 做 `#50`**（前端联调验收：排行榜 / 悬赏对话框 + 补齐声誉页）
-4. **排批次 4/5 的卡**：Discovery 14 个 TODO（`SearchQuery` 2 / `RelatedQuestionPolicy` 2 / `MentionParser` 1 / `Notification` 2 / `DiscoveryQueryService` 2 / `NotificationService` 5），加 `mvn verify` + `CampusOverflowFlowIT` 全绿
+1. **合并 `#103`**（`#91` 收口）——合并后覆盖率门禁与集成测试才真正生效
+2. **评审 `#100` / `#98`**（王子昂的 Scrum 记录与 ADR-011）
+3. **PO 做 `#69`**（一键部署与 v1.0.0 发布，含测试报告）
+4. **`#70` Grafana 面板 / `#71` 答辩物料**——截止日约 12-17，需倒排
+5. **`#65`（SSE + 压测）建议砍掉**：属可选增强，截止前不排
 
-> ⚠️ **开工前须知**：`AnswerCommandService` 的错误码撞号已在 PR #43 修复；`Bounty` 的 `REP-*` 已在 PR #54 对齐指导书 §3.7。`#32` 的错误码表应以此为准。
+> ⚠️ **口径提醒**：门禁目前是「CI 会红」，不是「红了就合不了」——`protect-develop` 没有 `required_status_checks`，详见上方 2026-12-04 事件记录最后一条。
