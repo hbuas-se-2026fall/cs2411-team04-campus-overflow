@@ -47,7 +47,7 @@ docker compose -f deploy/docker-compose.yml ps     # 期望 co-backend 为 Up (h
 只追加的声誉账本与每日对账、徽章（6 种）、悬赏（冻结 → 结算 / 到期退回）、排行榜（本周 / 本月 / 本学期 / 总榜）。
 
 ### 发现（Discovery）
-搜索、相关问题推荐、通知与 `@提及` —— **Sprint 4 进行中**：领域规则已落地，查询与通知服务仍在实现，当前版本的搜索框、通知页与「相关问题」侧栏尚不可用。
+搜索（MySQL ngram 全文索引，中文双字可命中）、相关问题推荐（标签 Jaccard 相似度）、通知与 `@提及`、通知红点 SSE 实时推送。
 
 ## 技术栈
 
@@ -60,7 +60,7 @@ docker compose -f deploy/docker-compose.yml ps     # 期望 co-backend 为 Up (h
 | 前端 | React 18 + TypeScript + Vite 5 |
 | 接口契约 | springdoc OpenAPI 3 |
 | 部署 | Docker Compose（MySQL / Redis / 后端 / Nginx 前端 / Prometheus / Grafana） |
-| CI | GitHub Actions（编译 → Sprint 范围测试 → 架构约束 → 覆盖率） |
+| CI | GitHub Actions（编译 → 全量测试 → 架构约束 → 覆盖率门禁 → 集成测试） |
 
 ## 架构
 
@@ -78,10 +78,11 @@ docker compose -f deploy/docker-compose.yml ps     # 期望 co-backend 为 Up (h
 | [`docs/demo-声誉.md`](docs/demo-声誉.md) | 声誉专题演示（每一步的数字变化） |
 | [`docs/用户手册.md`](docs/用户手册.md) | 面向普通用户的操作说明（含真实截图） |
 | [`docs/开发者须知.md`](docs/开发者须知.md) | 环境版本、连接参数、测试基线、教师账号获取、常见报错 |
-| [`docs/错误码对照表.md`](docs/错误码对照表.md) | 61 个业务错误码 → 中文提示 / HTTP / 抛出位置 |
-| [`docs/adr/`](docs/adr/README.md) | 架构决策记录（ADR-001 ~ ADR-010） |
+| [`docs/错误码对照表.md`](docs/错误码对照表.md) | 62 个业务错误码 → 中文提示 / HTTP / 抛出位置 |
+| [`docs/adr/`](docs/adr/README.md) | 架构决策记录（ADR-001 ~ ADR-011） |
 | [`docs/ddd/`](docs/ddd/统一语言.md) | 领域设计文档 |
 | [`docs/交付记录/`](docs/交付记录/README.md) | 按看板卡片归档的截图、终端输出与报告 |
+| [`docs/reports/`](docs/reports/) | 测试摘要、覆盖率、CI 历史、压测与环境基线报告 |
 | [`docs/status.md`](docs/status.md) | 当前批次与门禁状态 |
 | [`docs/tech-debt.md`](docs/tech-debt.md) | 技术债与待办 |
 | [`docs/team-agreement.md`](docs/team-agreement.md) | 团队约定（DoR / DoD / 评审归属） |
