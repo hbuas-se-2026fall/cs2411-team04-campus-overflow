@@ -1,0 +1,61 @@
+﻿{
+    "GeneratedAt":  "2026-12-05 17:02:44",
+    "BaseUrl":  "http://localhost:8080",
+    "Duration":  60,
+    "Levels":  [
+                   {
+                       "Concurrency":  10,
+                       "Success":  35548,
+                       "Failed":  0,
+                       "ErrorRate":  0,
+                       "Qps":  593.325873730934,
+                       "P50":  16.2573,
+                       "P95":  20.5031,
+                       "P99":  31.104400000000002,
+                       "Min":  10.750300000000001,
+                       "Max":  202.232,
+                       "Elapsed":  59.9131128,
+                       "SampleErrors":  [
+
+                                        ]
+                   },
+                   {
+                       "Concurrency":  50,
+                       "Success":  82969,
+                       "Failed":  0,
+                       "ErrorRate":  0,
+                       "Qps":  1401.2226273298681,
+                       "P50":  33.621700000000004,
+                       "P95":  50.606,
+                       "P99":  69.9158,
+                       "Min":  17.7148,
+                       "Max":  333.2474,
+                       "Elapsed":  59.2118614,
+                       "SampleErrors":  [
+
+                                        ]
+                   },
+                   {
+                       "Concurrency":  100,
+                       "Success":  84361,
+                       "Failed":  0,
+                       "ErrorRate":  0,
+                       "Qps":  1454.5004915208558,
+                       "P50":  66.5609,
+                       "P95":  103.8844,
+                       "P99":  145.3474,
+                       "Min":  16.6068,
+                       "Max":  473.3684,
+                       "Elapsed":  57.9999804,
+                       "SampleErrors":  [
+
+                                        ]
+                   }
+               ],
+    "Cache":  {
+                  "Hit":  202848,
+                  "Miss":  30,
+                  "Error":  0,
+                  "HitRate":  0.99985212787980959
+              }
+}
