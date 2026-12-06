@@ -4,6 +4,7 @@ import { AuthProvider, useAuth } from './auth';
 import { api } from './api';
 import { openUnreadStream } from './unreadStream';
 import { onUnreadChanged } from './unreadBus';
+import { applyDelta, canAcceptAbsolute, clampUnread } from './unreadCount';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { QuestionListPage } from './pages/QuestionListPage';
 import { QuestionDetailPage } from './pages/QuestionDetailPage';
@@ -41,17 +42,41 @@ function Header() {
     let stream: { close: () => void } | undefined;
     // SSE 已经给过一次基线后，就不再让早先发出的 HTTP 响应覆盖它（评审 P3-3）
     let baselineReceived = false;
+    // 收到过多少条增量事件。用来判断「这份绝对数响应落地时，中间有没有增量插进来」——
+    // 有的话这份绝对数是否已含那条增量是不确定的（服务端推增量在事务提交之前），
+    // 覆盖只会引入 ±1 误差，方向还不确定（复审建议 1）。
+    let deltaCount = 0;
 
-    const refresh = () => api.unreadCount().then((r) => {
-      if (baselineReceived) return;
-      setUnread(r.count);
-    }).catch(() => undefined);
+    /**
+     * 用一份 HTTP 绝对数覆盖当前值，但只在它「干净」时。
+     *
+     * @param seqAtRequest 请求发出那一刻的增量计数
+     */
+    const applyAbsolute = (count: number, seqAtRequest: number) => {
+      if (!canAcceptAbsolute(seqAtRequest, deltaCount)) return;
+      setUnread(clampUnread(count));
+    };
+
+    const fetchAbsolute = () => {
+      const seqAtRequest = deltaCount;
+      return api.unreadCount()
+        .then((r) => applyAbsolute(r.count, seqAtRequest))
+        .catch(() => undefined);
+    };
+
+    const refresh = () => {
+      const seqAtRequest = deltaCount;
+      return api.unreadCount().then((r) => {
+        if (baselineReceived) return;
+        applyAbsolute(r.count, seqAtRequest);
+      }).catch(() => undefined);
+    };
 
     // 轮询兜底：SSE 不可用（浏览器不支持、被反代缓冲、连续重连失败、会话过期）时仍要更新红点。
     // 30 秒是改造前的原值，保持与旧行为一致——SSE 通了就是秒级，没通就退回这个粒度。
     const startPolling = () => {
       if (pollTimer !== undefined) return;
-      const load = () => api.unreadCount().then((r) => setUnread(r.count)).catch(() => undefined);
+      const load = () => api.unreadCount().then((r) => setUnread(clampUnread(r.count))).catch(() => undefined);
       load();
       pollTimer = window.setInterval(load, 30_000);
     };
@@ -65,21 +90,25 @@ function Header() {
     }
 
     stream = openUnreadStream({
-      onDelta: (delta) => setUnread((n) => n + delta),
+      // 钳到 0：绝对数先落地、负数增量后到时 `n + delta` 会变负，而徽章的渲染条件是
+      // `unread > 0`，负值会让红点直接消失，后续的 +1 从 -2 加到 -1 仍然不显示。
+      onDelta: (delta) => {
+        deltaCount += 1;
+        setUnread((n) => applyDelta(n, delta));
+      },
       onBaseline: (count) => {
         baselineReceived = true;
-        setUnread(count);
+        setUnread(clampUnread(count));
       },
       // 放弃 SSE 后必须落回轮询，否则红点从此不动了
       onGiveUp: () => startPolling(),
     });
 
     // 页内信号：通知页点「全部标记为已读」后立刻拉一次绝对数。
-    // 服务端也会推负数增量，但 SSE 没通时那条推送到不了；这里拉绝对数覆盖，
-    // 与增量谁先到都不冲突（绝对数覆盖、增量是加法，重复到达只会收敛到正确值）。
-    const unsubscribe = onUnreadChanged(() => {
-      api.unreadCount().then((r) => setUnread(r.count)).catch(() => undefined);
-    });
+    // 服务端也会推负数增量，但 SSE 没通时那条推送到不了；这里拉绝对数覆盖。
+    // 若拉取期间正好有增量到达，这次覆盖会被 applyAbsolute 放弃，红点靠增量本身维持，
+    // 下一次对账或重连基线收敛。
+    const unsubscribe = onUnreadChanged(fetchAbsolute);
 
     // 常驻对账：SSE 通了也每 2 分钟拉一次绝对数。
     //
@@ -88,9 +117,7 @@ function Header() {
     // ② 服务端推增量发生在事务提交前，若此刻正好重连取基线，可能多算 1（评审 P2-4），
     //    误差不会自己消失。定期拿绝对数覆盖，偏差最多存在 2 分钟。
     // 间隔取 120 秒而非 30 秒：这是纠偏不是主通路，没必要跟轮询一样密。
-    reconcileTimer = window.setInterval(() => {
-      api.unreadCount().then((r) => setUnread(r.count)).catch(() => undefined);
-    }, 120_000);
+    reconcileTimer = window.setInterval(fetchAbsolute, 120_000);
 
     return () => {
       unsubscribe();

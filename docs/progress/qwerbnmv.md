@@ -1,15 +1,24 @@
 # 代一鸣（qwerbnmv）的进度
 
-最后更新：2026-12-05
+最后更新：2026-12-06
 当前任务：`#65` T4-06 通知红点 SSE + 问题列表压测（批次 4）
-状态：两项功能完成 + 评审意见（2 必改 + 4 建议 + P3 若干）已全部处理，待复审
+状态：两项功能完成 + 两轮评审意见全部处理，复审结论「可以 Approve」，待正式批准
 卡在哪：无阻塞。
 下一步：
 - `#61` 的 PR（#99）等 PO Approve（CI 已全绿，400 行已获 PO 批准不压缩）
-- `#65` 的 PR（#104）已推送评审修复，等 Tourbillion-ANG 复审
-- 当前测试基线：**全量 342 个**（`co-discovery-application` **80**、`co-discovery-interfaces` **24**、`co-discovery-domain` **63**、`co-qa-application` **38**、`co-qa-domain` 53、`co-reputation-application` 27、`co-reputation-domain` 15、`co-identity-application` 22、`co-identity-domain` 17、`co-shared-kernel` 2、`ArchitectureTest` 1）；前端 `tsc --noEmit`、`vitest run`（**44 passed**）、`vite build` 均 exit=0
+- `#65` 的 PR（#104）复审通过，等 Tourbillion-ANG 正式 Approve
+- 当前测试基线：**全量 346 个**（`co-discovery-application` **80**、`co-discovery-interfaces` **28**、`co-discovery-domain` **63**、`co-qa-application` **38**、`co-qa-domain` 53、`co-reputation-application` 27、`co-reputation-domain` 15、`co-identity-application` 22、`co-identity-domain` 17、`co-shared-kernel` 2、`ArchitectureTest` 1）；前端 `tsc --noEmit`、`vitest run`（**56 passed**）、`vite build` 均 exit=0
 
 ## 已完成
+
+- **2026-12-06（复审后修正）**：`#65` 按复审意见（`D:\qq\PR104-复审意见.md`）补两个非阻塞的并发收尾
+  - **复审结论**：上一轮 2 个 P1 都改到了根上，P2-3/P2-5/P3-2/P3-8 都能对上，P2-4/P2-6 的取舍被接受；剩两个非阻塞建议
+  - **建议 1：绝对数刷新与 SSE 负增量仍可能乱序**（成立）。两个坏情况：① 绝对数先落地成 0、随后 `-2` 到达 → `0 + (-2) = -2`，徽章渲染条件是 `unread > 0`，负值让红点直接消失，后续 `+1` 从 -2 加到 -1 仍不显示；② 绝对数请求在途期间有增量到达时，这份绝对数是否已含那条增量不确定（服务端推增量在事务提交**之前**），覆盖会引入 ±1 误差且方向不定。**改法**：新建 `frontend/src/unreadCount.ts` 抽三个纯函数——`clampUnread`（非负有限数）、`applyDelta`（钳到 0）、`canAcceptAbsolute(seqAtRequest, seqNow)`（请求发出到响应落地之间有增量插进来就放弃这次覆盖）。`App.tsx` 里用 `deltaCount` 计数器实现，三条绝对数来源（初始 refresh / `unreadBus` / 120 秒对账）全部走 `applyAbsolute` 判干净后再写。**没选「读操作后推 baseline」那条**：要给 `NotificationPushPort` 加方法、改动面比当前方案大，而当前方案已经能保证不出现负值
+  - **建议 2：`register` 的 `registeredAt.put` 与 `activeConnections.increment` 仍在 `compute` 外**（成立，与 P2-3 同类）。交错：`compute` 已把 emitter 放进 set，但这两步还没执行；此刻心跳或推送发现写失败调 `remove` → 从 map 看得到它 → 先 `decrement`、再 `registeredAt.remove`；`register` 随后才 `increment` 并 `put` → Gauge 停在 1 而 map 里没有连接，`registeredAt` 还留一条永不清理的映射。**改法**：把 `registeredAt.put` / `incrementAndGet` / 淘汰者的 `registeredAt.remove` + `decrementAndGet` 全部挪进 `compute` 回调；`remove` 的 `registeredAt.remove` 与 `decrementAndGet` 也挪进 `computeIfPresent`，两边对称。**只有淘汰者的 `complete()` 留在锁外**——那是 I/O，不该在 `ConcurrentHashMap` 的 key 锁里做
+  - **新增 `trackedCount()`**（包级可见，只给测试）：返回 `registeredAt.size()`。它必须始终等于 `connectionCount()`，两者不等就是「计数对、序号表残留」——只看 `countFor` 发现不了这种残留（集合里确实没这条连接了）
+  - **新增 4 个后端用例**（`SseNotificationPusherTest` 18 → **22**）：`registerKeepsCounterAndTrackingTableInSync`、`evictionShrinksTrackingTableToo`、`concurrentRegisterAndRemoveKeepAllThreeViewsConsistent`（200 轮 × 8 线程，断言集合/计数/序号表三视图全归零）、`concurrentRegisterAtLimitKeepsThreeViewsConsistent`（24 线程打向 10 条上限，三视图都停在 10）
+  - **新增 12 个前端用例**（`unreadCount.test.ts`）：`clampUnread` 4 条（正常值/负数/非有限数/小数不取整）、`applyDelta` 5 条（正增/负增/减到 0 为止/钳住后能正常往上走/0 不变）、`canAcceptAbsolute` 3 条（无增量接受/有增量放弃/计数回退放弃）
+  - **验证**：后端全量 **346 全绿**（`co-discovery-interfaces` **28**，其余不变）；前端 `tsc --noEmit` exit=0、`vitest run` **56 passed**、`vite build` exit=0（66 modules，`index-DUwbfD9O.js 194.30 kB │ gzip 63.35`）
 
 - **2026-12-05（评审后修正）**：`#65` 按评审意见补齐（PR #104）
   - **P1-1 红点只涨不降**（评审的必改项，属实）：`NotificationsPage` 调 `api.readAll()` 只刷新列表，`Header` 的红点除了建连基线与 SSE 增量之外没有任何刷新入口，SSE 正常时红点只能加不能减。**服务端补负数增量**：`NotificationService.markRead` 在 `wasUnread` 为真时推 `-1`、`markAllRead` 在 `affected > 0` 时推 `-affected`；**前端补信号**：`NotificationsPage` 动作成功后经新建的 `unreadBus` 发一次「变了」，`Header` 收到后重新取绝对数。**发信号而不自己算减法**——页面只知道「动作发生了」，不知道服务端实际影响几条（可能 affected=0），自己减会和 SSE 推来的负数叠加减两次。两个「只在真变化时推」的判断也是必须的：重复点「标为已读」若每次都推 `-1`，红点会越减越小甚至变负

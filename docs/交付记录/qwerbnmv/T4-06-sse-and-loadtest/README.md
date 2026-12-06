@@ -32,6 +32,25 @@
 推送发生在事务提交前的固有误差（见 `NotificationPushPort` 的「已知限制」）不会自己消失。
 间隔取 120 秒而非 30 秒：这是纠偏，不是主通路。
 
+**绝对数覆盖要判「干不干净」**（复审建议 1）：红点的值有三个来源——SSE 增量、建连基线、
+以及页内信号与对账触发的 HTTP 绝对数，三者到达顺序没有保证。两个具体的坏情况：
+
+- 绝对数先落地成 0，随后 SSE 的 `-2` 到达 → `0 + (-2) = -2`。徽章的渲染条件是 `unread > 0`，
+  负值会让红点直接消失，而后续的 `+1` 从 -2 加到 -1 仍然不显示，要等下一次对账才恢复。
+- 绝对数请求在途期间有增量到达 → 这份绝对数是否已包含那条增量是不确定的（服务端推增量
+  发生在事务提交**之前**，并发的 `countUnread` 可能看到也可能看不到），拿它覆盖会引入 ±1
+  误差，方向还不确定。
+
+所以红点的算法抽成了纯函数 `frontend/src/unreadCount.ts`（12 个用例覆盖）：
+
+| 函数 | 作用 |
+| --- | --- |
+| `clampUnread(value)` | 收敛到非负有限数，挡住负值与 `NaN` |
+| `applyDelta(current, delta)` | 应用增量并钳到 0，被钳住后后续正增量能正常往上走 |
+| `canAcceptAbsolute(seqAtRequest, seqNow)` | 请求发出到响应落地之间有没有增量插进来，有就放弃这次覆盖 |
+
+放弃的那次不会让红点停住：增量本身已经落在状态里，下一次对账或重连基线会收敛。
+
 ### 2. 问题列表压测
 
 `http/load-test.ps1` 三档压测，结果见 [docs/reports/load-test.md](../../reports/load-test.md)。
@@ -240,9 +259,9 @@ mvn -B -o -f backend/pom.xml test -pl co-discovery/co-discovery-application,co-d
 | `co-reputation-application` | 27 | |
 | `co-discovery-domain` | 63 | |
 | `co-discovery-application` | **80** | 含新增 `NotificationProjectorPushTest` 5、`NotificationServicePushTest` 7 |
-| `co-discovery-interfaces` | **24** | `SseNotificationPusherTest` 18 + `NotificationSseControllerTest` 6 |
+| `co-discovery-interfaces` | **28** | `SseNotificationPusherTest` 22 + `NotificationSseControllerTest` 6 |
 | `co-bootstrap` | 1 | `ArchitectureTest` |
-| **合计** | **342** | 全绿，0 Failures / 0 Errors |
+| **合计** | **346** | 全绿，0 Failures / 0 Errors |
 
 > `co-qa-infrastructure` 没有 `src/test` 目录，缓存指标改动由端到端压测验证（见压测报告的
 > `/actuator/prometheus` 实测输出），不写单元测试——`RedisQuestionListCache` 的唯一逻辑是
@@ -253,7 +272,7 @@ mvn -B -o -f backend/pom.xml test -pl co-discovery/co-discovery-application,co-d
 
 ```
 tsc --noEmit            exit=0
-vitest run              44 passed（unreadStream.test.ts 15 + markdown.test.ts 29）
+vitest run              56 passed（unreadStream.test.ts 15 + unreadCount.test.ts 12 + markdown.test.ts 29）
 vite build              exit=0
 ```
 
@@ -271,7 +290,7 @@ vite build              exit=0
 | `co-discovery/co-discovery-interfaces/pom.xml` | 改（加 micrometer-core） |
 | `co-discovery/co-discovery-application/src/test/.../NotificationProjectorPushTest.java` | 新增（5 用例） |
 | `co-discovery/co-discovery-application/src/test/.../NotificationServicePushTest.java` | 新增（7 用例） |
-| `co-discovery/co-discovery-interfaces/src/test/.../SseNotificationPusherTest.java` | 新增（18 用例） |
+| `co-discovery/co-discovery-interfaces/src/test/.../SseNotificationPusherTest.java` | 新增（22 用例） |
 | `co-discovery/co-discovery-interfaces/src/test/.../NotificationSseControllerTest.java` | 新增（6 用例） |
 | `co-qa/co-qa-infrastructure/.../RedisQuestionListCache.java` | 改（缓存指标） |
 | `co-qa/co-qa-infrastructure/pom.xml` | 改（加 micrometer-core） |
@@ -282,6 +301,8 @@ vite build              exit=0
 | --- | --- |
 | `frontend/src/unreadStream.ts` | 新增（SSE 客户端） |
 | `frontend/src/unreadStream.test.ts` | 新增（15 用例） |
+| `frontend/src/unreadCount.ts` | 新增（红点归约的纯函数：钳零、应用增量、判断绝对数可否覆盖） |
+| `frontend/src/unreadCount.test.ts` | 新增（12 用例） |
 | `frontend/src/unreadBus.ts` | 新增（跨组件「未读变了」信号） |
 | `frontend/src/App.tsx` | 改（`Header` 用 SSE，`useEffect` 依赖 `me?.id`，常驻对账） |
 | `frontend/src/pages/NotificationsPage.tsx` | 改（已读后发信号） |

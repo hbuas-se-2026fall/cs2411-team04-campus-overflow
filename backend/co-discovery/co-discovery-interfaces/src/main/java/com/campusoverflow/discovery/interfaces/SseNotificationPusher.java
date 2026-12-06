@@ -48,6 +48,12 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
  * 可能开多个标签页，每条连接都要收到推送。{@code CopyOnWriteArraySet} 在读多写少的场景也合适，
  * 但连接建立/断开相对频繁（每个页面一次），{@code newKeySet()} 的综合表现更好，且天然去重
  * （同一个 emitter 不会被注册两次）。
+ *
+ * <p><b>并发约定（评审 P2-3 与复审建议 2）：</b>{@link #register} 与 {@link #remove} 对同一个
+ * 用户的所有状态变更——集合成员、{@code registeredAt} 序号、{@code activeConnections} 计数——
+ * 都在 {@code connections} 的同一把 key 锁内完成（{@code compute} / {@code computeIfPresent}）。
+ * 只把「改集合」放进锁、把「改计数」留在锁外，会与对方的写操作交错成「计数对、集合错」或反之。
+ * 唯一留在锁外的是淘汰旧连接时的 {@code complete()}——那是 I/O，不该在 key 锁里做。
  */
 @Component
 public class SseNotificationPusher implements NotificationPushPort {
@@ -111,10 +117,16 @@ public class SseNotificationPusher implements NotificationPushPort {
     public SseEmitter register(long userId) {
         SseEmitter emitter = new SseEmitter(EMITTER_TIMEOUT_MS);
 
-        // 必须把 add 放进 compute 里，与 remove 的 computeIfPresent 争同一把 key 锁。
-        // 否则存在这个交错：remove 拿到旧 set、判空、把 key 删掉；register 之前
-        // computeIfAbsent 拿到的正是这个旧 set，add 进去后整条连接就落在了一个已经不在 map 里的
-        // set 上——推送永远找不到它，Gauge 却已经 +1，且再也不会 -1。
+        // 「注册 + 计数 + 序号 + 淘汰」必须是同一个按 key 原子的操作。
+        //
+        // 只在 compute 里 add、把 registeredAt.put 与 incrementAndGet 留在锁外，会留下这个交错
+        // （复审建议 2）：compute 已经把 emitter 放进 set，但这两步还没执行；此刻心跳或推送发现
+        // 这条连接写失败并调 remove —— remove 从 map 里看得到它，于是先 decrement、
+        // 再 registeredAt.remove；register 随后才 increment 并 put，结果 Gauge 停在 1 而 map 里
+        // 已经没有连接，registeredAt 还留着一条永不清理的映射。
+        //
+        // 与 remove 的 P2-3 是同一类问题，所以两边都把「改集合」和「改计数/序号」放进同一把锁。
+        // 只有淘汰者的 complete() 留在锁外：那是 I/O，不该在 ConcurrentHashMap 的 key 锁里做。
         List<SseEmitter> evicted = new ArrayList<>(1);
         long seq = sequence.incrementAndGet();
         connections.compute(userId, (id, existing) -> {
@@ -125,14 +137,16 @@ public class SseNotificationPusher implements NotificationPushPort {
                 evicted.add(victim);
             }
             emitters.add(emitter);
+            registeredAt.put(emitter, seq);
+            activeConnections.incrementAndGet();
+            for (SseEmitter victim : evicted) {
+                registeredAt.remove(victim);
+                activeConnections.decrementAndGet();
+            }
             return emitters;
         });
-        registeredAt.put(emitter, seq);
-        activeConnections.incrementAndGet();
 
         for (SseEmitter victim : evicted) {
-            registeredAt.remove(victim);
-            activeConnections.decrementAndGet();
             log.warn("SSE 连接数达到上限 {}，淘汰一条旧连接 userId={}", MAX_CONNECTIONS_PER_USER, userId);
             try {
                 victim.complete();
@@ -227,6 +241,9 @@ public class SseNotificationPusher implements NotificationPushPort {
      * 一次按 key 原子的操作，register 也走同一把锁，交错就消失了。
      */
     void remove(long userId, SseEmitter emitter) {
+        // 与 register 对称：改集合、改序号表、改计数必须在同一把 key 锁里完成。
+        // 若只把「删集合元素」放进 compute、把 decrementAndGet 留在锁外，会与 register 的
+        // incrementAndGet 交错成「计数对、集合错」——复审建议 2 指出的正是这一类。
         boolean[] removed = {false};
         connections.computeIfPresent(userId, (id, emitters) -> {
             if (!emitters.remove(emitter)) {
@@ -234,13 +251,13 @@ public class SseNotificationPusher implements NotificationPushPort {
                 return emitters;
             }
             removed[0] = true;
+            registeredAt.remove(emitter);
+            activeConnections.decrementAndGet();
             return emitters.isEmpty() ? null : emitters;
         });
         if (!removed[0]) {
             return;
         }
-        registeredAt.remove(emitter);
-        activeConnections.decrementAndGet();
         Set<SseEmitter> remaining = connections.get(userId);
         log.info("SSE 连接关闭 userId={} 该用户剩余={} 全局剩余={}",
                 userId, remaining == null ? 0 : remaining.size(), activeConnections.get());
@@ -315,6 +332,18 @@ public class SseNotificationPusher implements NotificationPushPort {
     /** 全局活跃连接数，供健康检查与验收验证使用。 */
     public int connectionCount() {
         return activeConnections.get();
+    }
+
+    /**
+     * 序号表里还留着几条记录。包级可见，只给测试用。
+     *
+     * <p>它必须始终等于 {@link #connectionCount()}。两者不等就是「计数对、序号表残留」——
+     * 复审建议 2 描述的那类交错：{@code register} 的 {@code put} 落在 {@code remove} 的
+     * {@code remove} 之后，留下一条永远不会被清理的映射，进而让淘汰逻辑选错对象。
+     * 只看 {@code countFor} 发现不了这种残留（集合里确实没这条连接了）。
+     */
+    int trackedCount() {
+        return registeredAt.size();
     }
 
     /** 推送载荷。只带增量，理由见 {@link NotificationPushPort}。 */

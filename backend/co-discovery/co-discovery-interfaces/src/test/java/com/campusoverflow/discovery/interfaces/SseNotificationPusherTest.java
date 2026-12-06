@@ -291,4 +291,89 @@ class SseNotificationPusherTest {
         assertThat(pusher.countFor(USER_A)).isEqualTo(1);
         assertThat(pusher.connectionCount()).isEqualTo(1);
     }
+
+    @Test
+    @DisplayName("注册的计数与序号表始终同步，不留残留映射（复审建议 2）")
+    void registerKeepsCounterAndTrackingTableInSync() {
+        for (int i = 0; i < 5; i++) {
+            pusher.register(USER_A);
+            assertThat(pusher.connectionCount()).isEqualTo(pusher.trackedCount());
+        }
+
+        assertThat(pusher.connectionCount()).isEqualTo(5);
+        assertThat(pusher.trackedCount()).isEqualTo(5);
+    }
+
+    @Test
+    @DisplayName("淘汰时序号表同步收缩，不会留下被淘汰连接的记录（复审建议 2）")
+    void evictionShrinksTrackingTableToo() {
+        for (int i = 0; i < SseNotificationPusher.MAX_CONNECTIONS_PER_USER; i++) {
+            pusher.register(USER_A);
+        }
+        assertThat(pusher.trackedCount()).isEqualTo(SseNotificationPusher.MAX_CONNECTIONS_PER_USER);
+
+        pusher.register(USER_A);
+
+        // 集合里仍是 10 条，序号表也必须是 10 条：被淘汰那条的记录一并删掉
+        assertThat(pusher.countFor(USER_A)).isEqualTo(SseNotificationPusher.MAX_CONNECTIONS_PER_USER);
+        assertThat(pusher.trackedCount()).isEqualTo(SseNotificationPusher.MAX_CONNECTIONS_PER_USER);
+        assertThat(pusher.connectionCount()).isEqualTo(SseNotificationPusher.MAX_CONNECTIONS_PER_USER);
+    }
+
+    @Test
+    @DisplayName("并发注册与移除：计数、序号表、集合三者始终一致（复审建议 2 的核心）")
+    void concurrentRegisterAndRemoveKeepAllThreeViewsConsistent() throws Exception {
+        int rounds = 200;
+        ExecutorService pool = Executors.newFixedThreadPool(8);
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<?>> futures = new ArrayList<>();
+        for (int i = 0; i < rounds; i++) {
+            futures.add(pool.submit(() -> {
+                start.await();
+                SseEmitter emitter = pusher.register(USER_A);
+                pusher.remove(USER_A, emitter);
+                return null;
+            }));
+        }
+        start.countDown();
+        for (Future<?> f : futures) {
+            f.get(30, TimeUnit.SECONDS);
+        }
+        pool.shutdown();
+        assertThat(pool.awaitTermination(30, TimeUnit.SECONDS)).isTrue();
+
+        // 三视图全部归零：只把「改集合」放进锁、把「改计数/序号」留在锁外时，
+        // 这里会出现计数非 0 或序号表残留
+        assertThat(pusher.countFor(USER_A)).isZero();
+        assertThat(pusher.connectionCount()).isZero();
+        assertThat(pusher.trackedCount()).isZero();
+        assertThat(registry.get("co_notification_sse_connections").gauge().value()).isZero();
+    }
+
+    @Test
+    @DisplayName("并发注册到上限：淘汰时三视图同步，不会超过上限也不会残留")
+    void concurrentRegisterAtLimitKeepsThreeViewsConsistent() throws Exception {
+        int threads = 24;
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<?>> futures = new ArrayList<>();
+        for (int i = 0; i < threads; i++) {
+            futures.add(pool.submit(() -> {
+                start.await();
+                pusher.register(USER_A);
+                return null;
+            }));
+        }
+        start.countDown();
+        for (Future<?> f : futures) {
+            f.get(30, TimeUnit.SECONDS);
+        }
+        pool.shutdown();
+        assertThat(pool.awaitTermination(30, TimeUnit.SECONDS)).isTrue();
+
+        // 24 条并发注册打向 10 条上限：集合、计数、序号表都必须停在 10
+        assertThat(pusher.countFor(USER_A)).isEqualTo(SseNotificationPusher.MAX_CONNECTIONS_PER_USER);
+        assertThat(pusher.connectionCount()).isEqualTo(SseNotificationPusher.MAX_CONNECTIONS_PER_USER);
+        assertThat(pusher.trackedCount()).isEqualTo(SseNotificationPusher.MAX_CONNECTIONS_PER_USER);
+    }
 }
