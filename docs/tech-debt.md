@@ -19,6 +19,7 @@
 | A9 | **把 `co-discovery-domain` 与 `co-identity-application` 加进 CI 的 `SPRINT_MODULES`** | `#60` 实现完 Discovery 领域层后该模块 63 个测试全绿、`#62` 给 `co-identity-application` 新建了 9 个测试，但不加进 `SPRINT_MODULES` 就**只有本地会跑**，CI 上没人拦得住回归 | `#60` 已合并；`#62` 合并后即可 | ✅ 2026-12-03（`#61`，PR #99）：没有走「往里加模块」而是按 `#91` 的计划**删掉 `SPRINT_MODULES` 变量本身**，阶段 2 与阶段 4 改全量。此前 153 个测试（`co-discovery-application` 68 + `co-discovery-domain` 63 + `co-identity-application` 22）在 CI 上一条都没跑过 |
 | A10 | 补全 `docs/ddd/`（上下文映射、事件目录、领域模型） | 原判断「30 天工期收益低」基于 4 周压缩排期；Sprint 3 提前完成后该判断不成立，且指导书 9.4 将其列为最终交付物 | Sprint 4（`#73`） | ✅ 2026-12-01（`docs/ddd/` 三份文档已补全） |
 | A11 | **补 `co-reputation-domain` 测试** | 领域层行覆盖 **0.7195**，距 `domain.coverage.minimum=0.70` 只差 **0.0195**。缺口集中在 `Bounty` 36/53、`LedgerEntry` 0/5、`ReputationReason` 0/10、`BadgeAward` 0/1。任何删测试、改领域代码、或改 `Bounty` 分支逻辑都可能让门禁变红 | 后续小卡（截止前有余力就做） | 待办 |
+| A12 | **给 `deploy/backend.Dockerfile` 配 Maven 镜像加速** | 容器内直连 Maven Central，2026-12-07 实测 `RUN mvn -B -DskipTests clean package` 单步耗时 **1360.5s（22 分 40 秒）**，下载速度低至 11–37 kB/s。答辩现场换机器重建会同样慢。两条缓解路径：①Dockerfile 里 `COPY` 一份指向阿里云镜像的 `settings.xml`（本仓库 `.tmp-m2-settings.xml` 已有现成配置）；②在有网机器上 `docker save` 出镜像 tar 包随 U 盘携带，现场 `docker load` | v1.0.0 发布前（若还要在别的机器上重建） | 待办（2026-12-07 验证记录见 `docs/交付记录/Bugmageddon/T4-10-release-v1/README.md`） |
 
 ## B. 待验证的未知项
 

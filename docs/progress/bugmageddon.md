@@ -1,16 +1,18 @@
 # PO（Bugmageddon）的进度
 
-最后更新：2026-12-06
+最后更新：2026-12-07
 当前任务：`#69` 一键部署与 v1.0.0 发布（T4-10）
-状态：进行中（三份报告已完成，待补容器截图与发布 PR）
-卡在哪：需要本机 Docker 起四个容器并截图（`docs/交付记录/Bugmageddon/T4-10-release-v1/01-deploy.png`）
+状态：进行中（验收 6 条里 1/2/3 已齐，剩发布 PR 与 tag）
+卡在哪：无
 下一步：
-- 本 PR 合并后：Docker 起四个容器 → `docker compose ps` 截图 → 开 `develop → main` 的发布 PR
-- 发布 PR 合并后打 tag `v1.0.0` 并创建 GitHub Release（Notes 三节）
+- 等 #105 / #106 评审合并 → 开 `develop → main` 的发布 PR（标题 `release: v1.0.0`，正文 `Closes #69`）
+- 发布 PR 合并后打 tag `v1.0.0` 并创建 GitHub Release（Notes 三节，附 `01-deploy.png`）
 - #71 答辩物料：15 分钟 PPT + ≤5 分钟演示视频
 - #70 Grafana：6 个面板，可砍
 
 ## 已完成
+
+- **2026-12-07**：`#69` **一键部署验证通过并留证**（验收标准第 2 条）。在 Ubuntu 24.04 虚拟机里对 `develop@e2bc981` 执行 `docker compose -f deploy/docker-compose.yml up -d --build`，四个服务全部进入预期状态：`co-mysql` / `co-redis` / `co-backend` 均 **Up (healthy)**，`co-web` **Up**（compose 里 `web` 服务未定义 healthcheck，就绪由 `depends_on: backend: { condition: service_healthy }` 保证）。四张截图存入 `docs/交付记录/Bugmageddon/T4-10-release-v1/`：`01-deploy.png` 容器状态、`02-health.png` 四条 curl 验证、`03-home.png` 首页三条演示问题、`04-logged-in.png` 登录后导航多出「通知/我的」。四条 curl 全部符合预期：readiness `{"status":"UP"}`、经 nginx 的 `/actuator/health` 返回 `{"status":"UP","groups":["liveness","readiness"]}`（证明反代链路通）、首页 `200`、`/api/v1/courses` 返回 `CS2001 数据结构 2026-秋 王老师`（同时证明 Flyway 迁移完成与 `demo` profile 播种成功）。**首次构建实测 22 分 40 秒**，`[backend build 5/5] RUN mvn -B -DskipTests clean package` 单步 1360.5s，容器内直连 Maven Central 实测低至 11–37 kB/s——这是答辩现场换机器重建的真实风险，已记入 README 的「已知限制」。同目录 README 从「待你操作」的清单改写成带实测数据的验证记录
 
 - **2026-12-06**：`#69` **补齐三份测试与质量报告**（验收标准第 3 条）。`docs/reports/` 原本只有 `docker-baseline.md` 与 `load-test.md` 两份环境/压测报告，缺测试类报告。本次新增三份，全部数据实测、无估计值：①`test-summary.md`——从 CI run `47636614700` 的构件 `backend-test-reports`（59 个 surefire/failsafe XML）逐份解析，**346 单测 + 3 集成测试 = 349 全绿，零失败零跳过，54 个测试类，总耗时 53.58 s**；并如实记录集成测试曾因 `continue-on-error` 假绿的经过。②`coverage.md`——本地 `mvn verify -DskipITs -Djacoco.skip=false` 读 11 个模块的 `jacoco.csv`，四个 domain 模块 **identity 77.86% / qa 88.26% / reputation 71.95% / discovery 95.88%** 全部过 0.70 门禁；附三次反向验证的 CI 原文证据。③`ci-history.md`——`gh run list --limit 300` 拉全部 **185 次** workflow run，整体通过率 **90.3%**，逐 Sprint 为 S0 63.2% / S1 100% / S2 97.4% / S3 96.4% / S4 88.3%；15 次失败逐条核对失败步骤（`gh run view --json jobs`）后归因。**核对中发现并写入的一个事实**：起始代码的集成测试本来是硬门禁，11-26 的 PR #88 才加上 `continue-on-error: true` 与 `if: github.event_name == 'push'`，注释写「S3 起删除」但一直拖到 12-03 的 PR #103 才恢复——这是项目里唯一一次踩到「渐进门禁只能缩小运行范围」的红线
 - **2026-12-03**：`#91` **质量门禁收口第 2、3 步**。`#91` 承接被 PR #81 误关的 `#68`，六条验收里第 1 步（删 `SPRINT_MODULES`）已随 PR #99 完成，本 PR 做剩下两步：①`backend/pom.xml` 的 `domain.coverage.minimum` 从 `0` 提到 `0.70`；②`.github/workflows/ci.yml` 集成测试步骤删掉 `continue-on-error: true` 并改名为「集成测试」。**改阈值前先实测了四个 domain 模块的真实行覆盖率**（本地 `mvn verify -pl <四个 domain> -DskipITs`，读 `target/site/jacoco/jacoco.csv`）：`co-identity-domain` 0.7786（109/140）、`co-qa-domain` 0.8826（188/213）、`co-reputation-domain` 0.7195（118/164）、`co-discovery-domain` 0.9588（93/97），全部 ≥ 0.70，没有用 `-Djacoco.skip` 绕过。`co-reputation-domain` 余量最薄（只高 0.0195），逐类看缺口在 `Bounty` 36/53、`LedgerEntry` 0/5、`ReputationReason` 0/10、`BadgeAward` 0/1。**反向验证**：把阈值临时改成 `0.99` 跑 `co-qa-domain`，报 `Rule violated for bundle co-qa-domain: lines covered ratio is 0.88, but expected minimum is 0.99`、BUILD FAILURE、exit=1，证明门禁真的会拦；改回 `0.70` 后四个模块 `All coverage checks have been met.`、BUILD SUCCESS、exit=0
