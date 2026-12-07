@@ -3,6 +3,14 @@
 > 对应 `#69` 验收标准第 2 条：`docker compose up -d --build` 后四个容器全部就绪，有截图为证。
 > 验证时间 **2026-12-07 12:40**，代码基线 `develop@e2bc981`（Merge PR #104），环境 Ubuntu 24.04 虚拟机 + Docker Desktop 4.100.1 / Engine 29.9.3。
 
+## 验收口径（请 PO 确认）
+
+`#69` 卡面原文是「四容器 healthy 截图」。实际截图里是 **3 个 `(healthy)` + `co-web` 为 `Up`**，原因是 `deploy/docker-compose.yml:64-71` 的 `web` 服务**根本没有定义 `healthcheck`**——没有探针，Docker 就不会给它 `(healthy)` 这个状态，任何写法都做不到。
+
+「就绪」这一点由 `depends_on: backend: { condition: service_healthy }` 保证：后端不 healthy，web 不会启动。也就是说 `co-web` 显示 `Up` 时，后端必然已经 healthy。
+
+**本记录按「3 healthy + web Up」验收。** 如果坚持字面意义的「四个都 healthy」，需要先给 `web` 加 healthcheck（如 `wget -qO- http://localhost/`）再重新截图——那是代码改动，不在 `#69` 范围内，建议另开小卡。
+
 ## 结论
 
 **一条命令起全栈，端到端可用。** `deploy/docker-compose.yml` 里的四个服务全部进入预期状态，无需任何手工干预：

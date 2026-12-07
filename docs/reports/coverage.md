@@ -87,9 +87,23 @@
 
 它不在门禁范围内（不是 domain 层），所以不阻塞发布。若后续要提覆盖率，这是性价比最高的一块。
 
-### 5.4 `co-bootstrap` 0%
+### 5.4 `co-bootstrap` 0%（**仅指不加集成测试时**）
 
-257 行全是配置装配与 Bean 定义（`JdbcProcessedEventStore`、`OutboxRelay`、安全配置等），靠 3 个集成测试间接验证。给它写单测需要启动 Spring 上下文，成本高、收益低，**明确不做**。
+`0/257` 是 `mvn verify -DskipITs=true` 这个命令下的结果，**不代表它真的一行都跑不到**。
+
+证据：该命令跑完后 `backend/co-bootstrap/target/jacoco.exec` 里只有一个类——
+
+```
+com/campusoverflow/architecture/ArchitectureTest
+```
+
+`ArchitectureTest` 只检查包结构与依赖方向，不碰任何生产类；`-DskipITs=true` 又把 `CampusOverflowFlowIT` 跳过了，而 bootstrap 里的配置装配类（`JdbcProcessedEventStore`、`OutboxRelay`、`SecurityConfig`、`DemoDataSeeder` 等）**只有 Spring 上下文真正启动时才被执行**。两边都不跑，覆盖率自然归零。
+
+**加上集成测试后是另一回事**：2026-12-03 队友在同一台机器上跑不带 `-DskipITs` 的 `verify`，`co-bootstrap` 的 `jacoco.csv` 是 **159/257 = 61.87%**——`FlowIT` 启动完整上下文时把这些装配类覆盖掉了。这个数字本文档未独立复现（本地无 Docker），但它与「只有启动上下文才能覆盖」的机制一致。
+
+**为什么报告仍按 0% 记录**：本文档所有数字统一取自 `-DskipITs=true` 的命令（不需要 Docker，任何人 1 分钟可复现），为的是让表格里 11 个模块**同一口径**可比。混入一个需要 Docker 的数字会让「怎么复现」那节失效。
+
+**不影响门禁**：`co-bootstrap` 不在 `domain.coverage.minimum` 的检查范围内——只有四个 `*-domain` 模块的 `pom.xml` 配了 `jacoco:check`（`co-identity-domain` / `co-qa-domain` / `co-reputation-domain` / `co-discovery-domain` 各自的 `pom.xml:47`）。CI 的「覆盖率门禁」步骤同样带 `-DskipITs`，所以 CI 上它也显示 0%，不会误报失败。
 
 ## 六、怎么复现
 
