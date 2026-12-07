@@ -32,7 +32,9 @@
 | `co-discovery-domain` | 95.88% (93/97) | ✅ **卡** |
 | `co-discovery-application` | 98.80% (165/167) | ❌ 不卡 |
 | `co-discovery-interfaces` | 87.77% (122/139) | ❌ 不卡 |
-| `co-bootstrap` | 0.00% (0/257) | ❌ 不卡 |
+| `co-bootstrap` | 0.00% (0/257) ⚠️ 见 5.4 | ❌ 不卡 |
+
+> 这张表**统一取自 `mvn verify -DskipITs=true -Djacoco.skip=false`**（不需要 Docker，任何人 1 分钟可复现），11 个模块同一口径可比。`co-bootstrap` 的 0% 是这个命令的产物——它唯一的单测 `ArchitectureTest` 不碰生产类，装配类要等 Spring 上下文启动才被执行，详见 5.4。
 
 ## 三、为什么只卡 domain 层
 
