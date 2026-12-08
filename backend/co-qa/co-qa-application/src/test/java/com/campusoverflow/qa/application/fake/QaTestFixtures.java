@@ -7,6 +7,8 @@ import com.campusoverflow.qa.application.port.QuestionListCache;
 import com.campusoverflow.qa.application.query.QuestionSummaryView;
 import com.campusoverflow.qa.domain.Answer;
 import com.campusoverflow.qa.domain.AnswerRepository;
+import com.campusoverflow.qa.domain.Comment;
+import com.campusoverflow.qa.domain.CommentRepository;
 import com.campusoverflow.qa.domain.Question;
 import com.campusoverflow.qa.domain.QuestionRepository;
 import com.campusoverflow.qa.domain.TargetType;
@@ -121,6 +123,26 @@ public final class QaTestFixtures {
         }
     }
 
+    /** 评论仓储替身：保存时分配自增 id，便于断言「二级回复的 parentId 指向落库后的 id」。 */
+    public static class InMemoryComments implements CommentRepository {
+        private final Map<Long, Comment> store = new LinkedHashMap<>();
+        private final AtomicLong sequence = new AtomicLong();
+
+        @Override
+        public Optional<Comment> findById(long id) {
+            return Optional.ofNullable(store.get(id));
+        }
+
+        @Override
+        public Comment save(Comment comment) {
+            if (comment.id() == null) {
+                comment.assignId(sequence.incrementAndGet());
+            }
+            store.put(comment.id(), comment);
+            return comment;
+        }
+    }
+
     /** 记录所有已发布事件，便于断言“领域动作 → 集成事件”的契约。 */
     public static class RecordingEvents implements IntegrationEventPublisher {
         public final List<IntegrationEvent> published = new ArrayList<>();
@@ -177,21 +199,32 @@ public final class QaTestFixtures {
         }
     }
 
+    /** 计数型缓存替身：既记录调用次数，也真的存值，便于验证 Cache-Aside 的命中行为。 */
     public static class CountingCache implements QuestionListCache {
+        private final Map<String, PageResult<QuestionSummaryView>> store = new HashMap<>();
+        public int gets;
+        public int puts;
         public int invalidations;
 
         @Override
         public Optional<PageResult<QuestionSummaryView>> get(Long courseId, PageRequest page) {
-            return Optional.empty();
+            gets++;
+            return Optional.ofNullable(store.get(key(courseId, page)));
         }
 
         @Override
         public void put(Long courseId, PageRequest page, PageResult<QuestionSummaryView> value) {
+            puts++;
+            store.put(key(courseId, page), value);
         }
 
         @Override
         public void invalidateAll() {
             invalidations++;
+        }
+
+        private static String key(Long courseId, PageRequest page) {
+            return courseId + ":" + page.page() + ":" + page.size();
         }
     }
 

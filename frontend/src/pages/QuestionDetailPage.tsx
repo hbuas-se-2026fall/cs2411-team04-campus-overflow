@@ -1,36 +1,85 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { api } from '../api';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { api, describeError } from '../api';
 import { useAuth } from '../auth';
+import { ErrorState } from '../components/ErrorState';
+import { Skeleton } from '../components/Skeleton';
 import type { QuestionDetail } from '../types';
 
 export function QuestionDetailPage() {
   const { id } = useParams();
   const questionId = Number(id);
   const { me } = useAuth();
+  const navigate = useNavigate();
   const [q, setQ] = useState<QuestionDetail | null>(null);
   const [related, setRelated] = useState<{ id: number; title: string }[]>([]);
   const [draft, setDraft] = useState('');
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  // 递增即重跑加载 effect，「重试」按钮靠它重新发请求
+  const [reloadKey, setReloadKey] = useState(0);
+  const bodyRef = useRef<HTMLElement | null>(null);
 
   const load = useCallback(() => {
-    api.question(questionId).then(setQ).catch((e) => setError(e.message));
+    setLoading(true);
+    return api.question(questionId)
+      .then((detail) => { setQ(detail); setError(''); })
+      .catch((e) => setError(describeError(e)))
+      .finally(() => setLoading(false));
   }, [questionId]);
 
   useEffect(() => {
     load();
     api.related(questionId).then(setRelated).catch(() => undefined);
-  }, [load, questionId]);
+  }, [load, questionId, reloadKey]);
 
-  const act = (fn: () => Promise<unknown>) => fn().then(load).catch((e) => setError(e.message));
+  // 后端下发的 bodyHtml 里已有 <pre><code class="language-x">，这里只补前端着色。
+  // 依赖 q：首次拿到数据、投票后重新拉取、新增回答都要重新着色。
+  //
+  // 动态 import 而不是顶层 import：`markdown.ts` 连带 marked + highlight.js 约 115 kB，
+  // 只有正文里真有代码块的页面才需要它。放顶层的话列表页（访问量最大）也要为首屏付这笔钱。
+  // 失败时静默降级——没有着色不影响阅读，不值得为它弹错误。
+  useEffect(() => {
+    if (!q || !bodyRef.current) return;
+    const root = bodyRef.current;
+    let alive = true;
+    import('../markdown')
+      .then(({ highlightCodeBlocks }) => {
+        if (alive) highlightCodeBlocks(root);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [q]);
 
-  if (!q) return <p className="muted">{error || '加载中…'}</p>;
+  const act = (fn: () => Promise<unknown>) => fn().then(load).catch((e) => setError(describeError(e)));
+
+  /** 重试 = 先清掉错误块再让加载 effect 重跑；只递增 key 的话错误块会原样停着，看着像按钮失灵。 */
+  const retry = () => {
+    setError('');
+    setReloadKey((k) => k + 1);
+  };
+
+  if (!q) {
+    if (error) return <ErrorState message={error} onRetry={retry} />;
+    if (!loading && !error) return <p className="muted">没有找到这个问题。</p>;
+    return (
+      <div className="skeleton-page">
+        <Skeleton lines={1} />
+        <Skeleton lines={1} />
+        <Skeleton lines={6} />
+        <Skeleton lines={4} />
+        <Skeleton lines={4} />
+      </div>
+    );
+  }
 
   const canManage = q.permissions.canManage;
 
   return (
     <div className="layout">
-      <article>
+      <article ref={bodyRef}>
         <h1>{q.title}</h1>
         <p className="muted">
           {q.author.displayName} · {new Date(q.createdAt).toLocaleString('zh-CN')} · {q.viewCount} 次浏览
@@ -53,6 +102,13 @@ export function QuestionDetailPage() {
                 const points = Number(prompt('悬赏积分（10–500）', '50'));
                 if (points) act(() => api.bounty(q.id, points, 7));
               }}>发起悬赏
+              </button>
+            )}
+            {q.permissions.canDelete && (
+              <button className="link" onClick={() => {
+                if (!confirm('删除后内容不可见（软删除），确定吗？')) return;
+                api.deleteQuestion(q.id).then(() => navigate('/')).catch((e) => setError(e.message));
+              }}>删除问题
               </button>
             )}
           </div>

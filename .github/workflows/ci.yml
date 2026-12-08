@@ -1,4 +1,6 @@
-# CampusOverflow 持续集成流水线（对应 arc42 第 10 章适应度函数与第 7 章部署视图）
+# CampusOverflow 持续集成流水线
+# 采用「渐进式质量门禁」（ADR-009）：按 Sprint 范围逐步扩大必须通过的测试集合。
+# 改这个文件必须走 PR —— 教师会检查 ci.yml 的提交历史。
 name: CI
 
 on:
@@ -7,10 +9,19 @@ on:
   pull_request:
     branches: [main, develop]
 
+# 同一分支连续推送时，取消仍在运行的旧流水线（节省 Actions 分钟，组织每月仅 3000 分钟）
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
 jobs:
   backend:
     name: 后端构建与验证
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -21,25 +32,48 @@ jobs:
           distribution: temurin
           cache: maven
 
-      # 阶段 1：编译（模块依赖不成环由 Maven 保证）
+      # 阶段 1：编译（27 个模块必须始终可编译，模块依赖不成环由 Maven 保证）
       - name: 编译
         run: mvn -B -f backend/pom.xml clean compile
 
-      # 阶段 2：单元测试（领域层 + 应用层，毫秒级，无外部依赖）
+      # 阶段 2：单元测试（全量，27 个模块）
+      # 此前用模块白名单只跑部分模块，导致 co-discovery-application（68 个）、
+      # co-discovery-domain（63 个）、co-identity-application（22 个）共 153 个测试
+      # 从未在 CI 上执行过。四个限界上下文均已实现，白名单不再需要，故改全量。
       - name: 单元测试
         run: mvn -B -f backend/pom.xml test
 
-      # 阶段 3：架构适应度函数（ArchUnit：FF-1~FF-6）
+      # 阶段 3：架构适应度函数（ArchUnit FF-1~FF-6，必须始终通过）
       - name: 架构约束检查
-        run: mvn -B -f backend/pom.xml test -pl co-bootstrap -Dtest=ArchitectureTest -DfailIfNoTests=false
+        run: >
+          mvn -B -f backend/pom.xml test
+          -pl co-bootstrap -am
+          -Dtest=ArchitectureTest
+          -Dsurefire.failIfNoSpecifiedTests=false
+          -DfailIfNoTests=false
 
-      # 阶段 4：领域层覆盖率门禁（低于阈值直接失败）
+      # 阶段 4：覆盖率门禁（domain.coverage.minimum=0.70，批次 4 起启用，指导书 §8.3）
       - name: 覆盖率门禁
         run: mvn -B -f backend/pom.xml verify -DskipITs -Djacoco.skip=false
 
-      # 阶段 5：集成测试（Testcontainers 拉起真实 MySQL + Redis）
+      # 阶段 5：集成测试（Testcontainers 拉起 MySQL + Redis）
+      # 批次 4 起启用，指导书 §8.3。此前有三处把失败掩盖掉了：
+      #   ① continue-on-error: true —— 步骤失败不影响 job 结论；
+      #   ② if: github.event_name == 'push' —— push 只监听 main/develop/sprint/**，
+      #      所以 PR 阶段这步根本不跑，合并前永远拦不住；
+      #   ③ -Dsurefire.skip=true —— 这不是 surefire 的参数，单元测试照跑，等于没跳过。
+      # 2026-12-03 实测：合并前该步骤显示 success，但 artifact 里
+      # TEST-CampusOverflowFlowIT.xml 是 tests=1 errors=1（Testcontainers 根本没起来）。
+      # 这里用完整的 verify（单元测试会重跑一遍），是为了让本步骤自包含、
+      # 单独看这一步就能判断集成测试是否真的跑过。实测该步骤 49 秒。
+      #
+      # 注意口径：本步骤现在是「CI 步骤级硬失败」——失败会让 job 变红，不再被掩盖。
+      # 但 protect-develop 规则集目前只有 deletion / non_fast_forward / pull_request
+      # 三条规则，required_status_checks 为空，所以 job 变红**不会阻止合并**。
+      # 也就是说这是「CI 会红」而不是「红就合不了」，合并门禁尚未启用。
+      # 答辩与文档里不要把它说成「合并门禁」，见 docs/status.md 的说明。
       - name: 集成测试
-        run: mvn -B -f backend/pom.xml verify -Dsurefire.skip=true
+        run: mvn -B -f backend/pom.xml verify
 
       - name: 归档测试报告
         if: always()
@@ -47,10 +81,12 @@ jobs:
         with:
           name: backend-test-reports
           path: "**/target/*-reports/*.xml"
+          if-no-files-found: ignore
 
   frontend:
     name: 前端构建
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -62,6 +98,11 @@ jobs:
       - name: 类型检查
         working-directory: frontend
         run: npm run typecheck
+      # Markdown 渲染器是前端唯一的 XSS 边界（UGC 内容直接进 dangerouslySetInnerHTML），
+      # 它的协议白名单与 HTML 转义规则必须有回归保护，不能只靠本地手工验证
+      - name: 单元测试
+        working-directory: frontend
+        run: npm test
       - name: 构建
         working-directory: frontend
         run: npm run build
@@ -70,10 +111,51 @@ jobs:
     name: 容器镜像构建
     runs-on: ubuntu-latest
     needs: [backend, frontend]
-    if: github.event_name == 'push'
+    # 只在推送到 main（发布）时构建镜像，节省 Actions 分钟
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - name: 构建后端镜像
         run: docker build -f deploy/backend.Dockerfile -t campus-overflow-backend:${{ github.sha }} .
       - name: 构建前端镜像
         run: docker build -f deploy/frontend.Dockerfile -t campus-overflow-web:${{ github.sha }} .
+
+  progress-check:
+    name: 进度文件检查
+    runs-on: ubuntu-latest
+    # 只在 PR 上运行；纯文档 PR 会自动跳过（见脚本内判断）
+    if: github.event_name == 'pull_request'
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 检查是否更新了本人的进度文件
+        run: |
+          set -euo pipefail
+          AUTHOR="$(echo '${{ github.event.pull_request.user.login }}' | tr '[:upper:]' '[:lower:]')"
+          TARGET="docs/progress/${AUTHOR}.md"
+          git fetch --no-tags origin '${{ github.base_ref }}'
+          CHANGED="$(git diff --name-only 'origin/${{ github.base_ref }}'...HEAD)"
+
+          echo "PR 作者（小写）: ${AUTHOR}"
+          echo "应当更新: ${TARGET}"
+          echo "--- 本次变更文件 ---"
+          echo "${CHANGED}"
+
+          # 纯文档改动（只动了 docs/ 或根目录的 .md）不强制更新进度
+          if ! echo "${CHANGED}" | grep -qvE '^(docs/|.*\.md$)'; then
+            echo "纯文档改动，跳过进度检查。"
+            exit 0
+          fi
+
+          if echo "${CHANGED}" | grep -Fqx "${TARGET}"; then
+            echo "已更新 ${TARGET}，通过。"
+          else
+            echo "未更新 ${TARGET}。"
+            echo "按 AGENTS.md 第 5 节：完成任务的 PR 必须更新本人的 docs/progress/<用户名>.md。"
+            exit 1
+          fi
+

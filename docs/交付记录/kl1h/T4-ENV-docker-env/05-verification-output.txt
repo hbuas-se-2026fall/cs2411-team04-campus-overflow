@@ -1,0 +1,100 @@
+﻿
+===== Start Docker Desktop =====
+Client=29.9.3 Server=29.9.3
+
+===== 1. docker run --rm hello-world =====
+
+Hello from Docker!
+This message shows that your installation appears to be working correctly.
+
+To generate this message, Docker took the following steps:
+ 1. The Docker client contacted the Docker daemon.
+ 2. The Docker daemon pulled the "hello-world" image from the Docker Hub.
+    (amd64)
+ 3. The Docker daemon created a new container from that image which runs the
+    executable that produces the output you are currently reading.
+ 4. The Docker daemon streamed that output to the Docker client, which sent it
+    to your terminal.
+
+To try something more ambitious, you can run an Ubuntu container with:
+ $ docker run -it ubuntu bash
+
+Share images, automate workflows, and more with a free Docker ID:
+ https://hub.docker.com/
+
+For more examples and ideas, visit:
+ https://docs.docker.com/get-started/
+
+
+===== 2. docker compose up -d mysql redis =====
+ Container co-redis Starting 
+ Container co-mysql Starting 
+ Container co-redis Started 
+ Container co-mysql Started 
+
+===== docker compose ps =====
+NAME       IMAGE            COMMAND                  SERVICE   CREATED              STATUS                   PORTS
+co-mysql   mysql:8.0.39     "docker-entrypoint.s…"   mysql     About a minute ago   Up 5 seconds (healthy)   0.0.0.0:3306->3306/tcp, [::]:3306->3306/tcp
+co-redis   redis:7-alpine   "docker-entrypoint.s…"   redis     About a minute ago   Up 6 seconds (healthy)   0.0.0.0:6379->6379/tcp, [::]:6379->6379/tcp
+
+===== 3. MySQL version and ngram variables =====
+mysql: [Warning] Using a password on the command line interface can be insecure.
+mysql_version
+8.0.39
+Variable_name	Value
+ngram_token_size	2
+Variable_name	Value
+innodb_ft_enable_stopword	OFF
+
+===== Prepare dis_search_doc from repository migration when absent =====
+Applied V202609010400__discovery_init.sql
+
+===== 4. SHOW INDEX FROM dis_search_doc =====
+mysql: [Warning] Using a password on the command line interface can be insecure.
+Table	Non_unique	Key_name	Seq_in_index	Column_name	Collation	Cardinality	Sub_part	Packed	Null	Index_type	Comment	Index_comment	Visible	Expression
+dis_search_doc	0	PRIMARY	1	question_id	A	0	NULL	NULL		BTREE			YES	NULL
+dis_search_doc	1	idx_doc_created	1	deleted	A	0	NULL	NULL		BTREE			YES	NULL
+dis_search_doc	1	idx_doc_created	2	created_at	A	0	NULL	NULL		BTREE			YES	NULL
+dis_search_doc	1	idx_doc_course	1	course_id	A	0	NULL	NULL	YES	BTREE			YES	NULL
+dis_search_doc	1	idx_doc_course	2	deleted	A	0	NULL	NULL		BTREE			YES	NULL
+dis_search_doc	1	idx_doc_course	3	created_at	A	0	NULL	NULL		BTREE			YES	NULL
+dis_search_doc	1	idx_doc_activity	1	deleted	A	0	NULL	NULL		BTREE			YES	NULL
+dis_search_doc	1	idx_doc_activity	2	last_activity_at	A	0	NULL	NULL		BTREE			YES	NULL
+dis_search_doc	1	idx_doc_score	1	deleted	A	0	NULL	NULL		BTREE			YES	NULL
+dis_search_doc	1	idx_doc_score	2	score	A	0	NULL	NULL		BTREE			YES	NULL
+dis_search_doc	1	ft_doc	1	title	NULL	0	NULL	NULL		FULLTEXT			YES	NULL
+dis_search_doc	1	ft_doc	2	body_text	NULL	0	NULL	NULL		FULLTEXT			YES	NULL
+
+===== 5.1 Insert Chinese test row (actual schema: tag_count / last_activity_at) =====
+mysql: [Warning] Using a password on the command line interface can be insecure.
+inserted_rows
+1
+
+===== 5.2 Search two-character keyword: must hit 999999 =====
+mysql: [Warning] Using a password on the command line interface can be insecure.
+question_id	title
+999999	跳表数据结构怎么实现
+
+===== 5.3 Search single character: expected zero rows =====
+mysql: [Warning] Using a password on the command line interface can be insecure.
+
+===== 5.4 Search missing keyword: expected zero rows =====
+mysql: [Warning] Using a password on the command line interface can be insecure.
+
+===== 5.5 Delete test row =====
+mysql: [Warning] Using a password on the command line interface can be insecure.
+deleted_rows
+1
+
+===== 6. Relevance ordering: insert, query relevance, cleanup =====
+mysql: [Warning] Using a password on the command line interface can be insecure.
+inserted_rows
+1
+mysql: [Warning] Using a password on the command line interface can be insecure.
+question_id	relevance
+999999	0.1812381148338318
+mysql: [Warning] Using a password on the command line interface can be insecure.
+deleted_rows
+1
+
+===== Verification complete =====
