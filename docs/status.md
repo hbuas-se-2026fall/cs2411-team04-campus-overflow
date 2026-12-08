@@ -13,14 +13,14 @@
 
 - 批次 1/2/3/4 均已关闭（2026-11-09 / 2026-11-15 / 2026-11-18 / 2026-12-04）
 - **四个限界上下文的 TODO 已全部归零**（`git grep 'Exception(.TODO' -- 'backend/*.java'` 返回空），含 Discovery 的 22 个方法（7 个 `DiscoveryQueryService`/`NotificationService` + 15 个空监听器）
-- **CI 全量执行 346 个单元测试 + 3 个集成测试**，不再有模块白名单；`co-discovery-*` 与 `co-identity-application` 的 153 个测试首次进入 CI
+- **CI 全量执行 346 个单元测试 + 3 个集成测试**，不再有模块白名单；`co-discovery-*` 与 `co-identity-application` 的测试首次进入 CI（**12-03 当时是 153 个；现在这四个模块已涨到 193 个**：63 + 80 + 28 + 22）
 - **集成测试真的跑起来了**：Testcontainers 1.20.6 → 1.21.4 + `@MockitoBean SessionRevoker`（PR #102），artifact 为 `tests=3 errors=0 failures=0`
 - 剩余工作不是「补实现」，而是交付物：`#69` 发布 v1.0.0（进行中）、`#71` 答辩物料、`#72` Scrum 记录（已完成）、`#75` ADR-011（已完成）
 - **`#70` Grafana 建议砍掉**：属可选增强，截止前不排
 
 ## 2026-12-08 事件记录
 
-- **全部代码卡已合并，代码 PR 归零**：54 个 PR 已合入 `develop`（`4ee55bd`，PR #107 于 12-08 合并），open Issue 只剩 `#71`（答辩物料）与 `#70`（Grafana）。PR #105（发布报告三份）、#106（README v1.0.0）于 12-07 合并。**当前唯一的 open PR 是 #108（`Release: v1.0.0`，`develop → main`）**，`mergeable=MERGEABLE`，待 1 名非作者 approve。
+- **全部代码卡已合并，代码 PR 归零**：54 个 PR 已合入 `develop`（`4ee55bd`，PR #107 于 12-08 合并），open Issue 只剩 `#71`（答辩物料）与 `#70`（Grafana）。PR #105（发布报告三份）、#106（README v1.0.0）于 12-07 合并。**当前 open 的 PR 有两个**：#108（`Release: v1.0.0`，`develop → main`）与 #109（本文档修正，`→ develop`），均 `mergeable=MERGEABLE`，各待 1 名非作者 approve。**合并顺序：#109 先合，再重新数一遍提交/文件/PR，用最终值刷新 #108 正文与 Release Notes，最后才合 #108**——否则 Release 页面会带着旧数字发布。
 - **发布分支已就位**：`develop` 领先 `main` **199 个提交**、**261 个文件**（`+20038 / −484`）；`git merge-base --is-ancestor origin/main origin/develop` 为真，可无冲突快进合并。
 - **CI 统计已全量重算**（`docs/reports/ci-history.md`）：198 次 run、179 成功 / 15 失败 / 4 取消 = **90.4%**；按 Sprint 为 S0 66.7% / S1 100% / S2 97.4% / S3 96.6% / S4 88.8%。**同时更正了旧版报告的两处错误**：①4 次取消全部发生在 `develop` 的 push 上（PR 合并触发），不是旧版写的「三个特性分支快速连续推送」；②`SPRINT_MODULES` 白名单最终只有 **6 个**模块，不是 7 个。
 - **`AGENTS.md` 已按实测重写**：此前提交的版本（`f12cef2`，PR #88）已严重过期——仍写「剩 14 处 TODO」「5 个测试为红」「错误码表尚未建立」「144 个单元测试」「6 个前端页面」，**与实际全部不符**。本次改为实测口径：0 处 TODO / 346 单元测试 + 3 集成测试 / 62 个业务码 90 处抛出点 / **9 个页面** / 覆盖率门禁 0.70（实测 identity 77.86% / qa 88.26% / reputation 71.95% / discovery 95.88%）；§13 的「空监听器」段落改为历史说明；截止日由 `12-05` 更正为 **`12-17`**（`AGENTS.local.md` 记录的实际延期）。
