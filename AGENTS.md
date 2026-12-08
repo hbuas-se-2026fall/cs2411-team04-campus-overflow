@@ -13,9 +13,9 @@
   `git grep -n 'throw new UnsupportedOperationException("TODO' -- 'backend/*.java'`
   > **PowerShell 5.1 会把引号吃掉**，上面这条会返回 0 行（看着像"已经做完了"，最危险）。PowerShell 7+ / cmd / bash 无此问题。5.1 下改用免引号写法（实测两种版本都返回 0 行）：
   > `git grep -n 'Exception(.TODO' -- 'backend/*.java'`
-- **全量 `mvn test` 346 个单元测试全绿，零红灯**（2026-12-08 实测）：`co-shared-kernel` 2 / `co-identity-domain` 17 / `co-identity-application` 22 / `co-qa-domain` 53 / `co-qa-application` 38 / `co-reputation-domain` 15 / `co-reputation-application` 27 / `co-discovery-domain` 63 / `co-discovery-application` 80 / `co-discovery-interfaces` 28 / `co-bootstrap` 4。**测试即需求**，先读测试再写实现。
-  > `ArchitectureTest` 已包含在上面（`co-bootstrap` 的 4 个里），CI 会单独再跑一次。
+- **全量 `mvn test` 346 个单元测试全绿，零红灯**（2026-12-08 实测，CI run `47973585843` 的 surefire 报告逐模块相加）：`co-shared-kernel` 2 / `co-identity-domain` 17 / `co-identity-application` 22 / `co-qa-domain` 53 / `co-qa-application` 38 / `co-reputation-domain` 15 / `co-reputation-application` 27 / `co-discovery-domain` 63 / `co-discovery-application` 80 / `co-discovery-interfaces` 28 / `co-bootstrap` 1（即 `ArchitectureTest` 的 8 条架构规则）。**测试即需求**，先读测试再写实现。
 - 另有 `CampusOverflowFlowIT` **3 个集成测试**（Testcontainers 起真实 MySQL 8.0.39 + Redis 7），`mvn test` 不跑（surefire 不匹配 `*IT`），要 `mvn verify` 且需要 Docker。**CI 上是硬门禁**，失败即红。
+  > 所以「346」是单元测试口径、「349」是含 3 个集成测试的口径。**两者不是同一个数**，引用时说明口径。
 - **覆盖率门禁**：`backend/pom.xml:46` 的 `domain.coverage.minimum=0.70`，只作用于四个 `*-domain` 模块（各自 `pom.xml:47` 引用）。实测 identity 77.86% / qa 88.26% / reputation 71.95% / discovery 95.88%。
 - 权威需求：`CampusOverflow-实验指导书V3.pdf`（README 里的 15 周计划已废弃）。
 - **编号错位陷阱**：代码里的 `TODO(S2)` 对应 **V3 Sprint 1**；`TODO(S3)` 拆成 **Sprint 2（Reputation）+ Sprint 3（Discovery）**。建 Issue / Milestone 时按 V3 填。
@@ -37,8 +37,8 @@
 | 文档 / 物料 | 王子昂 | Tourbillion-ANG | **不写 Java、不做前端**：ADR、词汇表、错误码表、演示物料（边界清晰、量大、可独立完成） |
 
 - 4 人对应 V3 的 A–E 需要合并：E（质量与 DevOps）由 PO 与技术负责人分担。
-- **前端 7 个页面全部完成**：首页 / 问题详情 / 提问 / 登录 / 排行榜 / 通知 / **声誉页（`/users/:id`）**，全部真实调用 `api.ts`，零 TODO、零 mock。
-  **剩下的不是「开发」而是「体验升级」**：分页、骨架屏、错误重试、Markdown 预览（`#63` 已合并）；管理页与个人资料页（`#64` 已合并）。
+- **前端 9 个页面全部完成**（`frontend/src/App.tsx` 实测 9 条 `<Route path=`）：首页 `/` / 问题详情 `/questions/:id` / 提问 `/ask` / 登录 `/login` / 排行榜 `/leaderboard` / 通知 `/notifications` / 声誉页 `/users/:id` / 管理页 `/admin` / 个人资料页 `/profile`，全部真实调用 `api.ts`，零 TODO、零 mock。
+  体验升级（分页、骨架屏、错误重试、Markdown 预览）见 `#63`，管理页与个人资料页见 `#64`——**均已合并**。
 
 ## 4. 开工前必做（四步）
 
