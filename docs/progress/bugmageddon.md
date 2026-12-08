@@ -1,17 +1,19 @@
 # PO（Bugmageddon）的进度
 
-最后更新：2026-12-07
+最后更新：2026-12-08
 当前任务：`#69` 一键部署与 v1.0.0 发布（T4-10）
-状态：进行中（验收 6 条里 1/2/3 已齐，剩发布 PR 与 tag）
+状态：进行中（验收 6 条里 1/2/3 已齐；4/5/6 待发布 PR + tag）
 卡在哪：无
 下一步：
-- 等 #105 / #106 评审合并 → 开 `develop → main` 的发布 PR（标题 `release: v1.0.0`，正文 `Closes #69`）
-- 发布 PR 合并后打 tag `v1.0.0` 并创建 GitHub Release（Notes 三节，附 `01-deploy.png`）
+- 合并本分支（发布文档：Release Notes + `AGENTS.md` + `status.md` + 本页）
+- Reopen `#69`，再开 `develop → main` 的发布 PR（标题 `release: v1.0.0`，正文 `Closes #69`）
+- 发布 PR 合并后打 tag `v1.0.0` 并创建 GitHub Release（正文用 `docs/release-notes/v1.0.0.md`，附 `01-deploy.png`）
 - #71 答辩物料：15 分钟 PPT + ≤5 分钟演示视频
 - #70 Grafana：6 个面板，可砍
 
 ## 已完成
 
+- **2026-12-08**：`#69` **发布文档就绪**（为第 4/5/6 条验收铺路）。三件事：①新增 `docs/release-notes/v1.0.0.md`——Release 正文源文件，五节（新功能 / 已知问题 14 条 / 部署步骤含 6 个演示账号 / 文档索引 / 测试与质量）。**已知问题不藏**，写了「合并门禁尚未启用（`required_status_checks` 为空，是 CI 会红而非红了合不了）」「`co-reputation-domain` 71.95% 只高门禁 1.95 个百分点」「首次容器构建 22 分 40 秒」「后端版本号仍是 `0.1.0-SNAPSHOT` 而前端是 `1.0.0`」「`main` 此前从未更新」等。②`AGENTS.md` 按实测重写 9 处——此前提交的版本（`f12cef2`，PR #88）严重过期，仍写「剩 14 处 TODO」「5 个测试为红」「错误码表尚未建立」「144 个单元测试」「6 个前端页面」，**与实际全部不符**；改为 0 处 TODO / 346 单元测试 + 3 集成测试 / 62 个业务码 90 处抛出点 / 7 个页面 / 覆盖率门禁 0.70，§13「空监听器」段改为历史说明，截止日 `12-05` → `12-17`。③`docs/status.md` 补 12-08 事件记录、批次 4 已完成段、成员进度表、进行中与下一步。**核对数据**：`gh run list --limit 400` 实测 193 次 run（174 成功 / 15 失败 / 4 取消 = 90.2%），12-06 之后新增 4 次；最新 develop run `47847952045` 的 artifact 解析为 349 例全绿；`git diff --shortstat origin/main..origin/develop` = 260 文件 `+19854/−484`；53 个 PR 已合并。演示账号在 `DemoDataSeeder.java:37/72/76/78/83/85/87/94` 逐行核实
 - **2026-12-07**：`#69` **一键部署验证通过并留证**（验收标准第 2 条）。在 Ubuntu 24.04 虚拟机里对 `develop@e2bc981` 执行 `docker compose -f deploy/docker-compose.yml up -d --build`，四个服务全部进入预期状态：`co-mysql` / `co-redis` / `co-backend` 均 **Up (healthy)**，`co-web` **Up**（compose 里 `web` 服务未定义 healthcheck，就绪由 `depends_on: backend: { condition: service_healthy }` 保证）。四张截图存入 `docs/交付记录/Bugmageddon/T4-10-release-v1/`：`01-deploy.png` 容器状态、`02-health.png` 四条 curl 验证、`03-home.png` 首页三条演示问题、`04-logged-in.png` 登录后导航多出「通知/我的」。四条 curl 全部符合预期：readiness `{"status":"UP"}`、经 nginx 的 `/actuator/health` 返回 `{"status":"UP","groups":["liveness","readiness"]}`（证明反代链路通）、首页 `200`、`/api/v1/courses` 返回 `CS2001 数据结构 2026-秋 王老师`（同时证明 Flyway 迁移完成与 `demo` profile 播种成功）。**首次构建实测 22 分 40 秒**，`[backend build 5/5] RUN mvn -B -DskipTests clean package` 单步 1360.5s，容器内直连 Maven Central 实测低至 11–37 kB/s——这是答辩现场换机器重建的真实风险，已记入 README 的「已知限制」。同目录 README 从「待你操作」的清单改写成带实测数据的验证记录
 
 - **2026-12-06**：`#69` **补齐三份测试与质量报告**（验收标准第 3 条）。`docs/reports/` 原本只有 `docker-baseline.md` 与 `load-test.md` 两份环境/压测报告，缺测试类报告。本次新增三份，全部数据实测、无估计值：①`test-summary.md`——从 CI run `47636614700` 的构件 `backend-test-reports`（59 个 surefire/failsafe XML）逐份解析，**346 单测 + 3 集成测试 = 349 全绿，零失败零跳过，54 个测试类，总耗时 53.58 s**；并如实记录集成测试曾因 `continue-on-error` 假绿的经过。②`coverage.md`——本地 `mvn verify -DskipITs -Djacoco.skip=false` 读 11 个模块的 `jacoco.csv`，四个 domain 模块 **identity 77.86% / qa 88.26% / reputation 71.95% / discovery 95.88%** 全部过 0.70 门禁；附三次反向验证的 CI 原文证据。③`ci-history.md`——`gh run list --limit 300` 拉全部 **185 次** workflow run，整体通过率 **90.3%**，逐 Sprint 为 S0 63.2% / S1 100% / S2 97.4% / S3 96.4% / S4 88.3%；15 次失败逐条核对失败步骤（`gh run view --json jobs`）后归因。**核对中发现并写入的一个事实**：起始代码的集成测试本来是硬门禁，11-26 的 PR #88 才加上 `continue-on-error: true` 与 `if: github.event_name == 'push'`，注释写「S3 起删除」但一直拖到 12-03 的 PR #103 才恢复——这是项目里唯一一次踩到「渐进门禁只能缩小运行范围」的红线
