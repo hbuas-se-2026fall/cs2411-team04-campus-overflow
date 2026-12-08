@@ -1,19 +1,27 @@
 # 项目进度总览
 
 > **维护人：只有 PO 修改这一页**，其他人只读。
-> 最后更新：2026-12-04
+> 最后更新：2026-12-08
 > 各成员的细节在 `docs/progress/<GitHub用户名>.md`，本页只做汇总。如果用户还没告诉你他的 github 用户名，让他告诉你（强制他保证正确）。
 > 规则见 `docs/progress/README.md`（你作为 AI 必须认真读）。
 
 ## 当前阶段
 
-**第 4 批 · Sprint 4 · 🟢 主体完成（Discovery 已全部实现，门禁已收口）**
+**第 5 批 · Sprint 5 · 🟡 发布收尾（代码已全部完成，剩交付物）**
 
-- 批次 1/2/3 均已关闭（2026-11-09 / 2026-11-15 / 2026-11-18）
+- 批次 1/2/3/4 均已关闭（2026-11-09 / 2026-11-15 / 2026-11-18 / 2026-12-04）
 - **四个限界上下文的 TODO 已全部归零**（`git grep 'Exception(.TODO' -- 'backend/*.java'` 返回空），含 Discovery 的 22 个方法（7 个 `DiscoveryQueryService`/`NotificationService` + 15 个空监听器）
-- **CI 全量执行 306 个单元测试**，不再有模块白名单；`co-discovery-*` 与 `co-identity-application` 的 153 个测试首次进入 CI
+- **CI 全量执行 346 个单元测试 + 3 个集成测试**，不再有模块白名单；`co-discovery-*` 与 `co-identity-application` 的 153 个测试首次进入 CI
 - **集成测试真的跑起来了**：Testcontainers 1.20.6 → 1.21.4 + `@MockitoBean SessionRevoker`（PR #102），artifact 为 `tests=3 errors=0 failures=0`
-- 剩余工作不是「补实现」，而是交付物：`#69` 发布 v1.0.0、`#70` Grafana、`#71` 答辩物料、`#72` Scrum 记录、`#75` ADR-011
+- 剩余工作不是「补实现」，而是交付物：`#69` 发布 v1.0.0（进行中）、`#71` 答辩物料、`#72` Scrum 记录（已完成）、`#75` ADR-011（已完成）
+- **`#70` Grafana 建议砍掉**：属可选增强，截止前不排
+
+## 2026-12-08 事件记录
+
+- **全部代码卡已合并，open PR 归零**：53 个 PR 已合入 `develop`（`b378cef`），open Issue 只剩 `#71`（答辩物料）与 `#70`（Grafana）。PR #105（发布报告三份）、#106（README v1.0.0）分别于 12-07 合并。
+- **`AGENTS.md` 已按实测重写**：此前提交的版本（`f12cef2`，PR #88）已严重过期——仍写「剩 14 处 TODO」「5 个测试为红」「错误码表尚未建立」「144 个单元测试」「6 个前端页面」，**与实际全部不符**。本次改为实测口径：0 处 TODO / 346 单元测试 + 3 集成测试 / 62 个业务码 90 处抛出点 / 7 个页面 / 覆盖率门禁 0.70（实测 identity 77.86% / qa 88.26% / reputation 71.95% / discovery 95.88%）；§13 的「空监听器」段落改为历史说明；截止日由 `12-05` 更正为 **`12-17`**（`AGENTS.local.md` 记录的实际延期）。
+- **新增 `docs/release-notes/v1.0.0.md`**：Release 正文源文件，含新功能 / 已知问题（14 条）/ 部署步骤 / 文档索引 / 测试与质量五节。已知问题里明确写了「合并门禁尚未启用」「`co-reputation-domain` 覆盖率只高 1.95 个百分点」「首次容器构建 22 分 40 秒」「后端版本号仍是 `0.1.0-SNAPSHOT`」等，不藏问题。
+- **版本号不一致（待定）**：`backend/pom.xml:16` 是 `0.1.0-SNAPSHOT`（27 个子模块引用），`frontend/package.json` 是 `1.0.0`。`v1.0.0` 目前只是 Git tag 的规划，**不代表 Maven 构件版本**。
 
 ## 2026-12-04 事件记录
 
@@ -52,17 +60,17 @@
 | 1 | 无（现在就能开） | ✅ 已完成（2026-11-09） |
 | 2 | Q&A 领域测试全绿 | ✅ 已完成（2026-11-15，9/9 张卡） |
 | 3 | 应用层测试绿 | ✅ 已完成（2026-11-18）：#45–#51 与 #32 全部合并 |
-| 4 | Q&A 闭环可演示 | ✅ 已完成（2026-12-04）：Discovery 22 个方法落地，全仓 TODO 归零，CI 全量 306 测试 + 3 集成测试全绿 |
-| 5 | 端到端可跑 | 🟡 进行中：门禁已达成，剩交付物（`#69` 发布 / `#70` Grafana / `#71` 答辩物料） |
+| 4 | Q&A 闭环可演示 | ✅ 已完成（2026-12-04）：Discovery 22 个方法落地，全仓 TODO 归零，CI 全量 346 测试 + 3 集成测试全绿 |
+| 5 | 端到端可跑 | 🟡 进行中：门禁已达成，剩交付物（`#69` 发布 / `#71` 答辩物料） |
 
 ## 成员进度
 
 | 成员 | 当前任务 | 状态 | 详见 |
 | --- | --- | --- | --- |
-| PO（Bugmageddon） | `#91` 质量门禁收口（PR #103） | 🟡 已提 PR，待评审 | `docs/progress/bugmageddon.md` |
-| 代一鸣（qwerbnmv） | 技术兜底 / 评审 | ✅ 核心领域全部合并（PR #52 / #53 / #99 / #102） | `docs/progress/qwerbnmv.md` |
-| 谢守航（kl1h） | Discovery 应用层 | ✅ 全部合并（PR #93 / #94 / #95 等） | `docs/progress/kl1h.md` |
-| 王子昂（Tourbillion-ANG） | `#72` Scrum 记录 / `#75` ADR-011 | 🟡 两张 PR 待评审（#100 / #98） | `docs/progress/tourbillion-ang.md` |
+| PO（Bugmageddon） | `#69` v1.0.0 发布 | 🟡 进行中：Release Notes 与文档已就绪，待发布 PR | `docs/progress/bugmageddon.md` |
+| 代一鸣（qwerbnmv） | 技术兜底 / 评审 | ✅ 核心领域全部合并（PR #52 / #53 / #99 / #102 / #104） | `docs/progress/qwerbnmv.md` |
+| 谢守航（kl1h） | Discovery 应用层 | ✅ 全部合并（PR #93 / #94 / #95） | `docs/progress/kl1h.md` |
+| 王子昂（Tourbillion-ANG） | `#72` Scrum 记录 / `#75` ADR-011 | ✅ 两张均已合并（PR #100 / #98） | `docs/progress/tourbillion-ang.md` |
 
 > **每人同时只做 1 张**，做完自己从 `Ready` 拉下一张。开工前必须把卡片拖到 `进行中`。
 
@@ -74,10 +82,10 @@
 | #46 | [T3-02] 徽章与学期键 5 个方法 + 5 个事件处理器真正记账 | qwerbnmv | ✅ PR #53 |
 | #47 | [T3-03] `Bounty` 5 个方法 + `BountyService` 5 个方法（悬赏闭环） | kl1h | ✅ PR #54 |
 | #48 | [T3-04] 声誉查询 4 个 + 排行榜 2 个 + 每日对账 1 个 | kl1h | ✅ PR #55 |
-| #49 | [T3-05] CI 纳入 `co-reputation` 门禁 + 领域覆盖率试点 | Bugmageddon | 🟡 本卡 |
-| #50 | [T3-06] 前端联调验收：排行榜 / 悬赏对话框 + 补齐声誉页 | Bugmageddon | ⬜ 未开工 |
-| #51 | [T3-08] 声誉演示脚本 + ADR-010（悬赏积分与声誉分离） | Tourbillion-ANG | ⬜ 未开工 |
-| #32 | [T3-07] 错误码中文对照表（60 条） | Tourbillion-ANG | ⬜ 未开工 |
+| #49 | [T3-05] CI 纳入 `co-reputation` 门禁 + 领域覆盖率试点 | Bugmageddon | ✅ 已合并（PR #103 覆盖率 0.70） |
+| #50 | [T3-06] 前端联调验收：排行榜 / 悬赏对话框 + 补齐声誉页 | Bugmageddon | ✅ 已合并（PR #50） |
+| #51 | [T3-08] 声誉演示脚本 + ADR-010（悬赏积分与声誉分离） | Tourbillion-ANG | ✅ 已合并 |
+| #32 | [T3-07] 错误码中文对照表（60 条） | Tourbillion-ANG | ✅ 已合并（实际 62 个业务码） |
 
 ### Sprint 2 的 9 张卡（已归档）
 
@@ -126,6 +134,17 @@
 - **CI 门禁扩大到 `co-reputation-domain` + `co-reputation-application`**
 - **A8 技术债关闭**：已删除内容拒绝新投票（`QA-1021`），放行撤销减分路径
 
+### 批次 4（2026-12-04 关闭）
+
+- **Discovery 22 个方法全部落地**：`DiscoveryQueryService.search` / `related`（PR #61）、`NotificationService` 5 个方法（PR #94）、`SearchIndexProjector` 9 个监听器（PR #93）、`NotificationProjector` 6 个监听器（PR #94），**全仓 TODO 归零**
+- **`co-discovery-application` 从 0 个测试涨到 80 个**，`co-discovery-interfaces` 28 个；两个模块首次进入 CI
+- **CI 白名单删除**（PR #99）：`SPRINT_MODULES` 移除，改全量 `mvn test`，306 → **346 个单元测试**
+- **集成测试从假绿变真跑**（PR #102 + #103）：Testcontainers 1.20.6 → 1.21.4、`@MockitoBean SessionRevoker`、删 `continue-on-error`，artifact `tests=3 errors=0 failures=0`
+- **领域覆盖率门禁 0.70 启用**（PR #103）：identity 77.86% / qa 88.26% / reputation 71.95% / discovery 95.88%
+- **三次反向验证**：单元测试、覆盖率、集成测试逐个改坏确认变红再还原，run `47319150718` 五步全绿
+- **前端体验升级与管理页**：#63 分页/骨架屏/错误重试/Markdown 预览、#64 管理页 + 个人资料页
+- **ADR-011（禁用账号会话清理）与 Scrum 记录五份**：#75、#72
+
 ### 仓库与流程
 
 - 看板 3 个视图：`Sprint 1`（已归档）、`Sprint 2`（已归档）、`全部任务`。**Sprint 3 视图尚未创建**（API 不支持设置视图过滤器，需在网页 UI 手动新建并填 `milestone:"Sprint 3"`）
@@ -134,9 +153,9 @@
 
 ## 进行中
 
-- **批次 4 主体完成**（2026-12-04）：Discovery 22 个方法全部落地，全仓 TODO 归零；CI 全量 306 个单元测试 + 3 个集成测试全绿
-- `#103`（覆盖率 0.70 + 集成测试硬门禁）待评审合并，合并后 `#91` 自动关闭
-- `#100`（Scrum 记录 `#72`）、`#98`（ADR-011 `#75`）待评审
+- **`#69` v1.0.0 发布（PO）**：六条验收里 1/2/3 已完成（`package-lock.json` 已提交、四容器 healthy 有截图、`docs/reports/` 三份报告），4/5/6 待做（tag + Release、`main` 同步、发布 PR）
+- **`#71` 答辩物料（未开工）**：15 分钟 PPT + ≤5 分钟演示视频，截止约 12-17
+- **`#70` Grafana（未开工，建议砍）**：`observability` profile 已能起 Prometheus + Grafana，仅差仪表盘配置
 
 ## 卡住的
 
@@ -144,10 +163,11 @@
 
 ## 下一步
 
-1. **合并 `#103`**（`#91` 收口）——合并后覆盖率门禁与集成测试才真正生效
-2. **评审 `#100` / `#98`**（王子昂的 Scrum 记录与 ADR-011）
-3. **PO 做 `#69`**（一键部署与 v1.0.0 发布，含测试报告）
-4. **`#70` Grafana 面板 / `#71` 答辩物料**——截止日约 12-17，需倒排
-5. **`#65`（SSE + 压测）建议砍掉**：属可选增强，截止前不排
+1. **合并发布文档 PR**（Release Notes + `AGENTS.md` + 本页 + progress）——`Refs #69`，不写 `Closes`
+2. **Reopen `#69`**，让发布 PR 的 `Closes #69` 能正常触发看板「Item closed → 完成」（该事件在 12-06 手动关闭时已用掉一次，不重开就收不了尾）
+3. **开 `develop → main` 发布 PR**（标题 `release: v1.0.0`，正文 `Closes #69`），需 1 名非作者 approve
+4. **合并后打 tag** `v1.0.0` 并建 GitHub Release（正文用 `docs/release-notes/v1.0.0.md`，附 `01-deploy.png`）
+5. **`#71` 答辩物料**——硬截止 12-17，需倒排
+6. **`#65`（SSE + 压测）建议砍掉**：属可选增强，截止前不排
 
 > ⚠️ **口径提醒**：门禁目前是「CI 会红」，不是「红了就合不了」——`protect-develop` 没有 `required_status_checks`，详见上方 2026-12-04 事件记录最后一条。
