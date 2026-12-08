@@ -13,7 +13,7 @@
   `git grep -n 'throw new UnsupportedOperationException("TODO' -- 'backend/*.java'`
   > **PowerShell 5.1 会把引号吃掉**，上面这条会返回 0 行（看着像"已经做完了"，最危险）。PowerShell 7+ / cmd / bash 无此问题。5.1 下改用免引号写法（实测两种版本都返回 0 行）：
   > `git grep -n 'Exception(.TODO' -- 'backend/*.java'`
-- **全量 `mvn test` 346 个单元测试全绿，零红灯**（2026-12-08 实测，CI run `47973585843` 的 surefire 报告逐模块相加）：`co-shared-kernel` 2 / `co-identity-domain` 17 / `co-identity-application` 22 / `co-qa-domain` 53 / `co-qa-application` 38 / `co-reputation-domain` 15 / `co-reputation-application` 27 / `co-discovery-domain` 63 / `co-discovery-application` 80 / `co-discovery-interfaces` 28 / `co-bootstrap` 1（即 `ArchitectureTest` 的 8 条架构规则）。**测试即需求**，先读测试再写实现。
+- **全量 `mvn test` 346 个单元测试全绿，零红灯**（2026-12-08 实测，CI run `48018960333`（`develop` push）的构件 `backend-test-reports` 逐份解析，59 个 `TEST-*.xml` + 1 个 `failsafe-summary.xml`）：`co-shared-kernel` 2 / `co-identity-domain` 17 / `co-identity-application` 22 / `co-qa-domain` 53 / `co-qa-application` 38 / `co-reputation-domain` 15 / `co-reputation-application` 27 / `co-discovery-domain` 63 / `co-discovery-application` 80 / `co-discovery-interfaces` 28 / `co-bootstrap` 1（即 `ArchitectureTest` 的 8 条架构规则）。**测试即需求**，先读测试再写实现。
 - 另有 `CampusOverflowFlowIT` **3 个集成测试**（Testcontainers 起真实 MySQL 8.0.39 + Redis 7），`mvn test` 不跑（surefire 不匹配 `*IT`），要 `mvn verify` 且需要 Docker。**CI 上是硬门禁**，失败即红。
   > 所以「346」是单元测试口径、「349」是含 3 个集成测试的口径。**两者不是同一个数**，引用时说明口径。
 - **覆盖率门禁**：`backend/pom.xml:46` 的 `domain.coverage.minimum=0.70`，只作用于四个 `*-domain` 模块（各自 `pom.xml:47` 引用）。实测 identity 77.86% / qa 88.26% / reputation 71.95% / discovery 95.88%。

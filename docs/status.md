@@ -20,7 +20,9 @@
 
 ## 2026-12-08 事件记录
 
-- **全部代码卡已合并，代码 PR 归零**：53 个 PR 已合入 `develop`（`b378cef`），open Issue 只剩 `#71`（答辩物料）与 `#70`（Grafana）。PR #105（发布报告三份）、#106（README v1.0.0）分别于 12-07 合并。当前仅剩发布文档 PR #107 待评审。
+- **全部代码卡已合并，代码 PR 归零**：54 个 PR 已合入 `develop`（`4ee55bd`，PR #107 于 12-08 合并），open Issue 只剩 `#71`（答辩物料）与 `#70`（Grafana）。PR #105（发布报告三份）、#106（README v1.0.0）于 12-07 合并。**当前唯一的 open PR 是 #108（`Release: v1.0.0`，`develop → main`）**，`mergeable=MERGEABLE`，待 1 名非作者 approve。
+- **发布分支已就位**：`develop` 领先 `main` **199 个提交**、**261 个文件**（`+20038 / −484`）；`git merge-base --is-ancestor origin/main origin/develop` 为真，可无冲突快进合并。
+- **CI 统计已全量重算**（`docs/reports/ci-history.md`）：198 次 run、179 成功 / 15 失败 / 4 取消 = **90.4%**；按 Sprint 为 S0 66.7% / S1 100% / S2 97.4% / S3 96.6% / S4 88.8%。**同时更正了旧版报告的两处错误**：①4 次取消全部发生在 `develop` 的 push 上（PR 合并触发），不是旧版写的「三个特性分支快速连续推送」；②`SPRINT_MODULES` 白名单最终只有 **6 个**模块，不是 7 个。
 - **`AGENTS.md` 已按实测重写**：此前提交的版本（`f12cef2`，PR #88）已严重过期——仍写「剩 14 处 TODO」「5 个测试为红」「错误码表尚未建立」「144 个单元测试」「6 个前端页面」，**与实际全部不符**。本次改为实测口径：0 处 TODO / 346 单元测试 + 3 集成测试 / 62 个业务码 90 处抛出点 / **9 个页面** / 覆盖率门禁 0.70（实测 identity 77.86% / qa 88.26% / reputation 71.95% / discovery 95.88%）；§13 的「空监听器」段落改为历史说明；截止日由 `12-05` 更正为 **`12-17`**（`AGENTS.local.md` 记录的实际延期）。
 - **新增 `docs/release-notes/v1.0.0.md`**：Release 正文源文件，含新功能 / 已知问题（14 条）/ 部署步骤 / 文档索引 / 测试与质量五节。已知问题里明确写了「合并门禁尚未启用」「`co-reputation-domain` 覆盖率只高 1.95 个百分点」「首次容器构建 22 分 40 秒」「后端版本号仍是 `0.1.0-SNAPSHOT`」等，不藏问题。
 - **版本号不一致（待定）**：`backend/pom.xml:16` 是 `0.1.0-SNAPSHOT`（27 个子模块引用），`frontend/package.json` 是 `1.0.0`。`v1.0.0` 目前只是 Git tag 的规划，**不代表 Maven 构件版本**。
@@ -69,7 +71,7 @@
 
 | 成员 | 当前任务 | 状态 | 详见 |
 | --- | --- | --- | --- |
-| PO（Bugmageddon） | `#69` v1.0.0 发布 | 🟡 进行中：Release Notes 与文档已就绪，待发布 PR | `docs/progress/bugmageddon.md` |
+| PO（Bugmageddon） | `#69` v1.0.0 发布 | 🟡 进行中：验收 1/2/3 已完成，发布 PR #108 已开，待 approve 后合并打 tag | `docs/progress/bugmageddon.md` |
 | 代一鸣（qwerbnmv） | 技术兜底 / 评审 | ✅ 核心领域全部合并（PR #52 / #53 / #99 / #102 / #104） | `docs/progress/qwerbnmv.md` |
 | 谢守航（kl1h） | Discovery 应用层 | ✅ 全部合并（PR #93 / #94 / #95） | `docs/progress/kl1h.md` |
 | 王子昂（Tourbillion-ANG） | `#72` Scrum 记录 / `#75` ADR-011 | ✅ 两张均已合并（PR #100 / #98） | `docs/progress/tourbillion-ang.md` |
@@ -155,7 +157,7 @@
 
 ## 进行中
 
-- **`#69` v1.0.0 发布（PO）**：六条验收里 1/2/3 已完成（`package-lock.json` 已提交、**3 个容器 `(healthy)` + `co-web` Up**（compose 未给 web 定义 healthcheck）、`docs/reports/` 三份报告），4/5/6 待做（tag + Release、`main` 同步、发布 PR）
+- **`#69` v1.0.0 发布（PO）**：六条验收里 **1/2/3/6 已完成**（`package-lock.json` 已提交、**3 个容器 `(healthy)` + `co-web` Up**（compose 未给 web 定义 healthcheck）、`docs/reports/` 三份报告、发布 PR #108 正文已写 `Closes #69`），**5 待 #108 合并后达成**，4（tag + Release）在合并后立即执行
 - **`#71` 答辩物料（未开工）**：15 分钟 PPT + ≤5 分钟演示视频，截止约 12-17
 - **`#70` Grafana（未开工，建议砍）**：`observability` profile 已能起 Prometheus + Grafana，仅差仪表盘配置
 
@@ -165,11 +167,10 @@
 
 ## 下一步
 
-1. **合并发布文档 PR**（Release Notes + `AGENTS.md` + 本页 + progress）——`Refs #69`，不写 `Closes`
-2. **Reopen `#69`**，让发布 PR 的 `Closes #69` 能正常触发看板「Item closed → 完成」（该事件在 12-06 手动关闭时已用掉一次，不重开就收不了尾）
-3. **开 `develop → main` 发布 PR**（标题 `release: v1.0.0`，正文 `Closes #69`），需 1 名非作者 approve
-4. **合并后打 tag** `v1.0.0` 并建 GitHub Release（正文用 `docs/release-notes/v1.0.0.md`，附 `01-deploy.png`）
-5. **`#71` 答辩物料**——硬截止 12-17，需倒排
-6. ~~`#65`（SSE + 压测）建议砍掉~~ → **已完成**：PR #104 于 12-06 合并（通知红点改 SSE 实时推送 + 问题列表压测），Issue #65 已自动关闭
+1. **PR #108（`Release: v1.0.0`）找 1 名非作者 approve 后合并**——`mergeable=MERGEABLE`，`develop → main`，正文已写 `Closes #69`
+2. **合并后打 tag** `v1.0.0` 并建 GitHub Release（正文用 `docs/release-notes/v1.0.0.md`，附 `01-deploy.png`）——这一步同时完成 `#69` 的第 4、5 条验收
+3. **`#71` 答辩物料**——硬截止 12-17，需倒排（15 分钟 PPT + ≤5 分钟演示视频）
+4. ~~`#69` 的第 2 条：Reopen Issue~~ → **不需要**：`#69` 当前已是 open 状态，`Closes #69` 会在 #108 合并时正常关闭它
+5. ~~`#65`（SSE + 压测）建议砍掉~~ → **已完成**：PR #104 于 12-06 合并（通知红点改 SSE 实时推送 + 问题列表压测），Issue #65 已自动关闭
 
 > ⚠️ **口径提醒**：门禁目前是「CI 会红」，不是「红了就合不了」——`protect-develop` 没有 `required_status_checks`，详见上方 2026-12-04 事件记录最后一条。
