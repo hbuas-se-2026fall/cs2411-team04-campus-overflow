@@ -7,7 +7,9 @@
 
 ## 当前阶段
 
-**第 5 批 · Sprint 5 · 🟡 发布收尾（代码已全部完成，剩交付物）**
+**第 5 批 · 🟡 发布收尾（代码已全部完成，剩交付物）**
+
+> 里程碑口径：项目只有 `Sprint 1`–`Sprint 4` 四个 milestone，**没有「Sprint 5」**。批次 5 的卡（`#69` / `#70` / `#71`）仍挂在 `Sprint 4` 下，不新建 milestone。
 
 - 批次 1/2/3/4 均已关闭（2026-11-09 / 2026-11-15 / 2026-11-18 / 2026-12-04）
 - **四个限界上下文的 TODO 已全部归零**（`git grep 'Exception(.TODO' -- 'backend/*.java'` 返回空），含 Discovery 的 22 个方法（7 个 `DiscoveryQueryService`/`NotificationService` + 15 个空监听器）
