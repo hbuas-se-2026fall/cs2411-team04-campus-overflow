@@ -30,6 +30,13 @@ export interface QuestionDetail {
   comments: Comment[]; answers: Answer[];
 }
 
+export interface Course {
+  id: number; code: string; name: string; term: string;
+  teacherId: number; teacherName: string; myRole: string | null;
+}
+
+export interface CourseMember { userId: number; displayName: string; role: string }
+
 export interface SearchResult extends QuestionSummary { bountyOpen: boolean }
 export interface LeaderboardEntry { rank: number; userId: number; displayName: string; verified: boolean; score: number }
 export interface Notification { id: number; type: string; title: string; link: string; read: boolean; createdAt: string }
