@@ -1,6 +1,6 @@
 import type {
-  AdminUserRow, LedgerEntry, LeaderboardEntry, Me, Notification, Page, QuestionDetail, QuestionSummary,
-  ReputationProfile, Role, SearchResult,
+  AdminUserRow, Course, CourseMember, LedgerEntry, LeaderboardEntry, Me, Notification, Page,
+  QuestionDetail, QuestionSummary, ReputationProfile, Role, SearchResult,
 } from './types';
 
 /** 后端以 RFC 9457 Problem Details 返回错误，这里统一转成带业务码的异常。 */
@@ -61,6 +61,11 @@ export const api = {
   me: () => get<Me>('/v1/auth/me'),
   updateProfile: (body: { displayName?: string; college?: string; className?: string }) =>
     request<void>('PUT', '/v1/auth/me', body),
+
+  courses: () => get<Course[]>('/v1/courses'),
+  myCourses: () => get<Course[]>('/v1/courses/mine'),
+  courseMembers: (courseId: number) => get<CourseMember[]>(`/v1/courses/${courseId}/members`),
+  joinCourse: (courseId: number) => request<void>('POST', `/v1/courses/${courseId}/join`, {}),
 
   questions: (page = 1, size = 20, courseId?: number) =>
     get<Page<QuestionSummary>>(`/v1/questions?page=${page}&size=${size}${courseId ? `&courseId=${courseId}` : ''}`),

@@ -10,6 +10,7 @@ import { QuestionListPage } from './pages/QuestionListPage';
 import { QuestionDetailPage } from './pages/QuestionDetailPage';
 import { LoginPage } from './pages/LoginPage';
 import { LeaderboardPage } from './pages/LeaderboardPage';
+import { CoursesPage } from './pages/CoursesPage';
 import { NotificationsPage } from './pages/NotificationsPage';
 import { ReputationPage } from './pages/ReputationPage';
 import { AdminPage } from './pages/AdminPage';
@@ -132,6 +133,7 @@ function Header() {
       <Link className="brand" to="/">CampusOverflow</Link>
       <nav>
         <Link to="/">问题</Link>
+        <Link to="/courses">课程</Link>
         <Link to="/leaderboard">排行榜</Link>
         {me && <Link to="/notifications">通知{unread > 0 && <span className="badge">{unread}</span>}</Link>}
         {me && <Link to="/profile">我的</Link>}
@@ -186,6 +188,7 @@ function RoutedErrorBoundary() {
       <Suspense fallback={<p className="muted">加载中…</p>}>
         <Routes>
           <Route path="/" element={<QuestionListPage />} />
+          <Route path="/courses" element={<CoursesPage />} />
           <Route path="/questions/:id" element={<QuestionDetailPage />} />
           <Route path="/ask" element={<RequireAuth><AskPage /></RequireAuth>} />
           <Route path="/login" element={<LoginPage />} />
