@@ -8,6 +8,7 @@ import com.campusoverflow.qa.application.fake.QaTestFixtures.InMemoryAnswers;
 import com.campusoverflow.qa.application.fake.QaTestFixtures.InMemoryComments;
 import com.campusoverflow.qa.application.fake.QaTestFixtures.InMemoryQuestions;
 import com.campusoverflow.qa.application.fake.QaTestFixtures.RecordingEvents;
+import com.campusoverflow.qa.application.fake.QaTestFixtures.StubIdentity;
 import com.campusoverflow.qa.domain.Answer;
 import com.campusoverflow.qa.domain.MarkdownBody;
 import com.campusoverflow.qa.domain.Question;
@@ -16,6 +17,7 @@ import com.campusoverflow.qa.domain.TargetType;
 import com.campusoverflow.qa.domain.Title;
 import com.campusoverflow.shared.domain.BusinessRuleException;
 import com.campusoverflow.shared.domain.DomainException;
+import com.campusoverflow.shared.domain.ForbiddenException;
 import com.campusoverflow.shared.domain.NotFoundException;
 import com.campusoverflow.shared.security.Actor;
 import com.campusoverflow.shared.security.Role;
@@ -39,10 +41,12 @@ class CommentServiceTest {
     private final InMemoryQuestions questions = new InMemoryQuestions();
     private final InMemoryAnswers answers = new InMemoryAnswers();
     private final InMemoryComments comments = new InMemoryComments();
+    private final StubIdentity identity = new StubIdentity();
     private final RecordingEvents events = new RecordingEvents();
 
     private final Actor ming = new Actor(1, "小明", Role.STUDENT);
     private final Actor hong = new Actor(2, "小红", Role.STUDENT);
+    private final Actor teacher = new Actor(9, "王老师", Role.TEACHER);
 
     private CommentService service;
     private long questionId;
@@ -50,7 +54,7 @@ class CommentServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new CommentService(comments, questions, answers, events, clock);
+        service = new CommentService(comments, questions, answers, identity, events, clock);
         Question question = questions.save(Question.post(ming.userId(), 100L,
                 new Title("红黑树插入后为什么必须旋转？"),
                 MarkdownBody.ofQuestion("变色为什么不够？希望有直观解释，最好能给出一个反例。"),
@@ -133,5 +137,89 @@ class CommentServiceTest {
                 .isInstanceOf(NotFoundException.class)
                 .extracting(e -> ((DomainException) e).code())
                 .isEqualTo("QA-4002");
+    }
+
+    // ---------- 删除评论（T5-07 / PB-15）----------
+
+    /** 造一条已落库的顶层评论，返回 id。 */
+    private long postComment() {
+        return service.post(ming, new PostCommentCommand(TargetType.QUESTION, questionId, null, "待删除的评论"));
+    }
+
+    @Test
+    @DisplayName("作者删除自己的评论：落库的 deletedAt 非空，重复删除返回 404 QA-4003")
+    void authorDeletesOwnComment() {
+        long commentId = postComment();
+
+        service.delete(ming, commentId);
+
+        assertThat(comments.findById(commentId).orElseThrow().deleted()).isTrue();
+        assertThatThrownBy(() -> service.delete(ming, commentId))
+                .isInstanceOf(NotFoundException.class)
+                .extracting(e -> ((DomainException) e).code())
+                .isEqualTo("QA-4003");
+    }
+
+    @Test
+    @DisplayName("课程管理者可以删除别人的评论")
+    void courseManagerDeletesOthersComment() {
+        long commentId = postComment();
+        identity.withCourseManager(teacher.userId());
+
+        service.delete(teacher, commentId);
+
+        assertThat(comments.findById(commentId).orElseThrow().deleted()).isTrue();
+    }
+
+    @Test
+    @DisplayName("路人删不了别人的评论：403 QA-3005")
+    void strangerCannotDeleteOthersComment() {
+        long commentId = postComment();
+
+        assertThatThrownBy(() -> service.delete(hong, commentId))
+                .isInstanceOf(ForbiddenException.class)
+                .extracting(e -> ((DomainException) e).code())
+                .isEqualTo("QA-3005");
+        assertThat(comments.findById(commentId).orElseThrow().deleted()).isFalse();
+    }
+
+    @Test
+    @DisplayName("删不存在的评论：404 QA-4003")
+    void deletingMissingCommentIsNotFound() {
+        assertThatThrownBy(() -> service.delete(ming, 999L))
+                .isInstanceOf(NotFoundException.class)
+                .extracting(e -> ((DomainException) e).code())
+                .isEqualTo("QA-4003");
+    }
+
+    @Test
+    @DisplayName("删父评论级联软删它的二级回复，且不会越权失败")
+    void deletingParentCascadesToReplies() {
+        long parentId = postComment();
+        // hong 回复 ming 的评论；删除动作由 ming（父评论作者）发起
+        long replyId = service.post(hong,
+                new PostCommentCommand(TargetType.QUESTION, questionId, parentId, "我是二级回复"));
+        // 再挂一条更早被删掉的回复，验证级联不会重复删除已删的
+        long alreadyDeletedId = service.post(hong,
+                new PostCommentCommand(TargetType.QUESTION, questionId, parentId, "我先被删了"));
+        service.delete(hong, alreadyDeletedId);
+
+        service.delete(ming, parentId);
+
+        assertThat(comments.findById(parentId).orElseThrow().deleted()).isTrue();
+        assertThat(comments.findById(replyId).orElseThrow().deleted()).isTrue();
+        assertThat(comments.findById(alreadyDeletedId).orElseThrow().deleted()).isTrue();
+    }
+
+    @Test
+    @DisplayName("删一条没有回复的评论不会误删同问题下的其他评论")
+    void deletingOneCommentLeavesSiblingsAlive() {
+        long first = postComment();
+        long second = postComment();
+
+        service.delete(ming, first);
+
+        assertThat(comments.findById(first).orElseThrow().deleted()).isTrue();
+        assertThat(comments.findById(second).orElseThrow().deleted()).isFalse();
     }
 }
