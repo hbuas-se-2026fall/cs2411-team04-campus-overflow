@@ -1,10 +1,20 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, describeError } from '../api';
 import { useAuth } from '../auth';
 import { ErrorState } from '../components/ErrorState';
 import { Skeleton } from '../components/Skeleton';
 import type { QuestionDetail } from '../types';
+
+/**
+ * Markdown 预览按需加载。
+ *
+ * <p>AskPage 被刻意做成懒加载，就是为了不把 marked + highlight.js（约 115 kB）塞进首屏；
+ * 详情页如果静态 import MarkdownPreview，这条懒加载就白做了。编辑态才需要预览，
+ * 所以这里再包一层 React.lazy。
+ */
+const LazyMarkdownPreview = lazy(() =>
+  import('../components/MarkdownPreview').then((m) => ({ default: m.MarkdownPreview })));
 
 export function QuestionDetailPage() {
   const { id } = useParams();
@@ -14,6 +24,12 @@ export function QuestionDetailPage() {
   const [q, setQ] = useState<QuestionDetail | null>(null);
   const [related, setRelated] = useState<{ id: number; title: string }[]>([]);
   const [draft, setDraft] = useState('');
+  const [editingQuestion, setEditingQuestion] = useState(false);
+  const [questionDraft, setQuestionDraft] = useState({ title: '', body: '', tags: '' });
+  const [editingAnswerId, setEditingAnswerId] = useState<number | null>(null);
+  const [answerDraft, setAnswerDraft] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [editError, setEditError] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   // 递增即重跑加载 effect，「重试」按钮靠它重新发请求
@@ -77,6 +93,62 @@ export function QuestionDetailPage() {
 
   const canManage = q.permissions.canManage;
 
+  /** 把问题切到编辑态，草稿取当前展示的原始 Markdown（不是 bodyHtml）。 */
+  const startEditQuestion = () => {
+    setEditError('');
+    setQuestionDraft({ title: q.title, body: q.body, tags: q.tags.join(' ') });
+    setEditingQuestion(true);
+  };
+
+  const cancelEditQuestion = () => {
+    setEditingQuestion(false);
+    setEditError('');
+  };
+
+  const saveQuestion = async () => {
+    setSaving(true);
+    setEditError('');
+    try {
+      await api.editQuestion(q.id, {
+        courseId: q.course?.id,
+        title: questionDraft.title.trim(),
+        body: questionDraft.body,
+        tags: questionDraft.tags.split(/[,，\s]+/).filter(Boolean),
+      });
+      setEditingQuestion(false);
+      await load();
+    } catch (e) {
+      setEditError(describeError(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const startEditAnswer = (id: number, body: string) => {
+    setEditError('');
+    setAnswerDraft(body);
+    setEditingAnswerId(id);
+  };
+
+  const cancelEditAnswer = () => {
+    setEditingAnswerId(null);
+    setEditError('');
+  };
+
+  const saveAnswer = async (id: number) => {
+    setSaving(true);
+    setEditError('');
+    try {
+      await api.editAnswer(id, answerDraft);
+      setEditingAnswerId(null);
+      await load();
+    } catch (e) {
+      setEditError(describeError(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <div className="layout">
       <article ref={bodyRef}>
@@ -93,9 +165,44 @@ export function QuestionDetailPage() {
             <button disabled={!me} onClick={() => act(() => api.vote('QUESTION', q.id, q.myVote === -1 ? 0 : -1))}>▼</button>
           </div>
           <div className="body">
-            {/* 正文由后端渲染并经 commonmark + OWASP Sanitizer 双重净化 */}
-            <div dangerouslySetInnerHTML={{ __html: q.bodyHtml }} />
-            <div className="tagrow">{q.tags.map((t) => <span key={t} className="tag">{t}</span>)}</div>
+            {editingQuestion ? (
+              <div className="edit-form">
+                <label>标题
+                  <input maxLength={150} value={questionDraft.title}
+                         onChange={(e) => setQuestionDraft({ ...questionDraft, title: e.target.value })} />
+                </label>
+                <div className="md-split">
+                  <label>正文（Markdown）
+                    <textarea rows={12} maxLength={30000} value={questionDraft.body}
+                              onChange={(e) => setQuestionDraft({ ...questionDraft, body: e.target.value })} />
+                  </label>
+                  <div className="md-pane">
+                    <div className="md-pane-title">预览</div>
+                    <Suspense fallback={<p className="muted">预览加载中…</p>}>
+                      <LazyMarkdownPreview source={questionDraft.body}
+                                           empty="在左侧输入内容，这里会实时渲染 Markdown。" />
+                    </Suspense>
+                  </div>
+                </div>
+                <label>标签（1–5 个，用空格或逗号分隔）
+                  <input value={questionDraft.tags}
+                         onChange={(e) => setQuestionDraft({ ...questionDraft, tags: e.target.value })} />
+                </label>
+                {editError && <p className="error">{editError}</p>}
+                <div className="actions">
+                  <button className="primary" disabled={saving} onClick={saveQuestion}>
+                    {saving ? '保存中…' : '保存'}
+                  </button>
+                  <button disabled={saving} onClick={cancelEditQuestion}>取消</button>
+                </div>
+              </div>
+            ) : (
+              <>
+                {/* 正文由后端渲染并经 commonmark + OWASP Sanitizer 双重净化 */}
+                <div dangerouslySetInnerHTML={{ __html: q.bodyHtml }} />
+                <div className="tagrow">{q.tags.map((t) => <span key={t} className="tag">{t}</span>)}</div>
+              </>
+            )}
             <CommentList comments={q.comments} targetType="QUESTION" targetId={q.id} onDone={load} canComment={!!me} />
             {canManage && (
               <button className="link" onClick={() => {
@@ -104,7 +211,10 @@ export function QuestionDetailPage() {
               }}>发起悬赏
               </button>
             )}
-            {q.permissions.canDelete && (
+            {q.permissions.canEdit && !editingQuestion && (
+              <button className="link" onClick={startEditQuestion}>编辑问题</button>
+            )}
+            {q.permissions.canDelete && !editingQuestion && (
               <button className="link" onClick={() => {
                 if (!confirm('删除后内容不可见（软删除），确定吗？')) return;
                 api.deleteQuestion(q.id).then(() => navigate('/')).catch((e) => setError(e.message));
@@ -124,7 +234,32 @@ export function QuestionDetailPage() {
               {q.acceptedAnswerId === a.id && <span className="check-mark" title="已采纳">✔</span>}
             </div>
             <div className="body">
-              <div dangerouslySetInnerHTML={{ __html: a.bodyHtml }} />
+              {editingAnswerId === a.id ? (
+                <div className="edit-form">
+                  <div className="md-split">
+                    <label>回答正文（Markdown）
+                      <textarea rows={10} maxLength={30000} value={answerDraft}
+                                onChange={(e) => setAnswerDraft(e.target.value)} />
+                    </label>
+                    <div className="md-pane">
+                      <div className="md-pane-title">预览</div>
+                      <Suspense fallback={<p className="muted">预览加载中…</p>}>
+                        <LazyMarkdownPreview source={answerDraft}
+                                             empty="在左侧输入内容，这里会实时渲染 Markdown。" />
+                      </Suspense>
+                    </div>
+                  </div>
+                  {editError && <p className="error">{editError}</p>}
+                  <div className="actions">
+                    <button className="primary" disabled={saving} onClick={() => saveAnswer(a.id)}>
+                      {saving ? '保存中…' : '保存'}
+                    </button>
+                    <button disabled={saving} onClick={cancelEditAnswer}>取消</button>
+                  </div>
+                </div>
+              ) : (
+                <div dangerouslySetInnerHTML={{ __html: a.bodyHtml }} />
+              )}
               <p className="muted">
                 {a.author.displayName}
                 {a.endorsedBy && <span className="endorsed">教师认证 · {a.endorsedBy.displayName}</span>}
@@ -134,6 +269,9 @@ export function QuestionDetailPage() {
                 {q.permissions.canAccept && !q.acceptedAnswerId &&
                   <button onClick={() => act(() => api.accept(q.id, a.id))}>采纳此回答</button>}
                 {canManage && !a.endorsedBy && <button onClick={() => act(() => api.endorse(a.id))}>教师认证</button>}
+                {a.canEdit && editingAnswerId !== a.id && (
+                  <button className="link" onClick={() => startEditAnswer(a.id, a.body)}>编辑回答</button>
+                )}
               </div>
               <CommentList comments={a.comments} targetType="ANSWER" targetId={a.id} onDone={load} canComment={!!me} />
             </div>
