@@ -1,15 +1,13 @@
 # 代一鸣（qwerbnmv）的进度
 
 最后更新：2026-12-11
-当前任务：`#116` T5-07 评论软删除（批次 5）— 评审后修正
-状态：评审 2 处建议已改完，全量 365 测试全绿，待推送
+当前任务：`#115` S5-06 管理页禁用违规账号（PB-40）— rebase 到 #126 合并后的 develop
+状态：代码 + 6 张截图 + 验证完成，PR #127 等 Approve
 卡在哪：无阻塞。
 下一步：
-- `#116` 推送修正、回复评审
-- `#127`（#115）补 milestone Sprint 5 与 `layer:application` 标签
-- 按 PO 指定顺序合并：**先合 #126**，#127 再 rebase 解 `docs/progress/qwerbnmv.md` 冲突
+- `#127`（#115）等 Approve 后合并
 - 之后 `#70` T5-11 可观测性面板
-- 当前测试基线：**全量 365 个**（`co-qa-domain` **61**、`co-qa-application` **45**、`co-qa-infrastructure` **4**、`co-discovery-application` 80、`co-discovery-interfaces` 28、`co-discovery-domain` 63、`co-reputation-application` 27、`co-reputation-domain` 15、`co-identity-application` 22、`co-identity-domain` 17、`co-shared-kernel` 2、`ArchitectureTest` 1）
+- 当前测试基线：**全量 370 个**（`co-discovery-application` 80、`co-discovery-interfaces` 28、`co-discovery-domain` 63、`co-qa-application` **45**、`co-qa-domain` **61**、`co-qa-infrastructure` **4**、`co-reputation-application` 27、`co-reputation-domain` 15、`co-identity-application` **27**、`co-identity-domain` 17、`co-shared-kernel` 2、`ArchitectureTest` 1）
 
 ## 已完成
 
@@ -32,6 +30,18 @@
   - **新增 18 个用例**：`CommentDeleteTest` 8（domain）、`CommentServiceTest` +6（application）、`JdbcQaReadModelTest` 4（infrastructure，该模块原本没有 `src/test`）。已有测试零改动，只做了两处编译必要的适配（`InMemoryComments` 加 `findByParentId` 实现、`CommentServiceTest` 构造加 `identity` 参数）
   - **验证**：`mvn -B -o -f backend/pom.xml test` 全量 **364 全绿**（`co-qa-domain` 53 → **61**、`co-qa-application` 38 → **44**、`co-qa-infrastructure` 0 → **4**，其余不变）；`ArchitectureTest` 1/1 通过，`Comment` 只 import `shared.domain` 与 `shared.security`，无 Spring 注解
 
+- **2026-12-10**：`#115` S5-06 管理页禁用违规账号（PB-40）
+  - **后端 3 处小改**（与卡面第 2 步的方案一致）：`UserView` 末尾加 `UserStatus status`（**必须加在末尾**——record 按位置解构，插中间会让所有按位置传参的调用点错位）、`AdminUserService.java:124` 唯一构造点行尾补 `u.status()`（`git grep "new UserView"` 全仓只有这 1 处）、新增 `AdminUserListViewTest` 5 个用例
+  - **控制实验证明测试真的钉住了行为**：把 `u.status()` 换成常量 `UserStatus.ACTIVE` 后，`disabledUserIsStillListedWithDisabledStatus:120 expected: DISABLED but was: ACTIVE` 与 `listCarriesStatusOfEachUser:102` 同时失败（`Tests run: 27, Failures: 2`）；还原后全绿。没有这一步，无法区分「测试通过」和「测试根本没断言」
+  - **前端**：`AdminUserRow.status`、`api.adminDisable`（第三个参数 `{}` 不能省，`request` 靠 `body !== undefined` 决定要不要带 `Content-Type`）、`AdminPage` 两个 tab + 6 列表格 + 每行禁用按钮、新建 `ConfirmDialog.tsx`
+  - **没照卡面用 `window.confirm`**：原生 confirm 由浏览器进程绘制、不在 DOM 里，**截图工具拍不到**，验收第 7 条要的确认框截图无法取证。改用原生 `<dialog>` + `showModal()`，保留焦点陷阱 / Esc / `::backdrop`，同时是普通 DOM 节点可断言可截图。Esc 走 `cancel` 时先 `preventDefault()` 再自己调 `onDismiss`，保证关闭路径唯一
+  - **截图环节暴露了一个真实缺陷**（卡面第 4 条按字面验收会漏掉）：管理员禁用自己时后端返回 `ID-1007`，但**整张用户表被错误提示顶掉**，管理员看不到刚点的是哪一行、也无法继续操作别人。根因是 `listError` 一个变量同时承担「列表拉取失败」和「单次操作失败」，而渲染层是 `listError ? <错误> : <表格>`——**一个提示把整页功能废掉了**。修法：拆成 `listError`（只有它能替换表格）与新增 `actionError`（只显示在表格上方，表格保留），两个变量的 javadoc 都写明了理由，防止以后有人合并回去。修复前后各截了一次图对照
+  - **验收 8 条全部对照**（见 `docs/交付记录/qwerbnmv/T5-06-admin-disable-user/README.md` 第三节）。第 3 条「禁用后立即无法登录」是**实测**：脚本用被禁用账号走真实登录接口拿到 `{"status":401}`，前端提示「账号或密码错误」——这是 `AuthController.java:98-102` 把所有 `AuthenticationException` 统一转成 `BadCredentialsException` 的**有意行为**（防账号枚举），不是 bug
+  - **第 5 条「刷新后标记依然在」用硬刷新取证**：`Network.setCacheDisabled` + 带 cache-busting 参数的 `Page.navigate`，断言 `hasOffBadge: true` / `rowDisabledClass: true` / `hasDisableButton: false`，证明标记来自服务端 `status` 而非本地状态
+  - **截图 6 张**（卡面要求 3 张）：列表 / 确认框 / 禁用成功 / 硬刷新后持久化 / 被禁用账号登录被拒 / 禁用自己报错且表格保留
+  - **脚本 5 个坑都记进了交付记录**：vite 只监听 IPv6 `[::1]`（`127.0.0.1` 拒连）；`Page.navigate` 后立刻点 tab 会点空（异步导航，第一轮还在旧文档，点 active 的按钮被 `switchTab` 的 `next === verifiedTab` return 掉）；`Page.reload` 紧跟 `Page.navigate` 互相打断；禁用是**单向门**（后端无 enable 端点，`UserStatus` 只有 `{ACTIVE, DISABLED}`，重跑前需手工 `UPDATE id_user SET status='ACTIVE'`）；`Set-Content -Encoding UTF8` 在 PS 5.1 会加 BOM 并把中文写坏
+  - **验证**：`tsc --noEmit` exit=0、`vite build` exit=0（`index-D-gBnNnO.js 196.30 kB │ gzip 64.13`）、`mvn test -pl co-identity/co-identity-application -am` **27 全绿**、`ArchitectureTest` 1/1
+  - **rebase 到 `#126` 合并后的 develop（`17b5aac`）**：`docs/progress/qwerbnmv.md` 与 `frontend/src/api.ts` 各有一处冲突。前者按「两条都保留、按日期倒序」合并；后者是 `#125`（课程页）也动了同一批接口，git 自动合并成功（新增的 `courses`/`myCourses`/`joinCourse`/`editQuestion`/`editAnswer` 与 `adminDisable` 分处不同行段，无重叠）
 
 - **2026-12-06（复审后修正）**：`#65` 按复审意见（`D:\qq\PR104-复审意见.md`）补两个非阻塞的并发收尾
   - **复审结论**：上一轮 2 个 P1 都改到了根上，P2-3/P2-5/P3-2/P3-8 都能对上，P2-4/P2-6 的取舍被接受；剩两个非阻塞建议
