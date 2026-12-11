@@ -11,7 +11,9 @@ import com.campusoverflow.shared.domain.NotFoundException;
 import com.campusoverflow.shared.page.PageRequest;
 import com.campusoverflow.shared.security.Actor;
 import com.campusoverflow.shared.security.Role;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -113,6 +115,20 @@ class NotificationServiceDeleteTest {
 
         assertThat(push.deltas).isEmpty();
         assertThat(service.unreadCount(OWNER)).isZero();
+    }
+
+    @Test
+    @DisplayName("删除时间取自注入的 Clock，与全项目（CommentService/AnswerCommandService）一致")
+    void deleteTimestampComesFromInjectedClock() {
+        Instant fixed = Instant.parse("2026-01-01T00:00:00Z");
+        Clock clock = Clock.fixed(fixed, ZoneOffset.UTC);
+        NotificationService svc = new NotificationService(notifications, push, clock);
+        Notification n = notifications.save(Notification.create(1L, NotificationType.ANSWER_RECEIVED,
+                "你的问题有了新回答", "/questions/10", "e1", NOW));
+
+        svc.delete(OWNER, n.id());
+
+        assertThat(notifications.findById(n.id()).orElseThrow().deletedAt()).isEqualTo(fixed);
     }
 
     /** 记录所有推送，供断言。 */

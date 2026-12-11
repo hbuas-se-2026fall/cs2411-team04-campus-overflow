@@ -6,6 +6,8 @@
 ALTER TABLE dis_notification
     ADD COLUMN deleted_at DATETIME(6) NULL COMMENT '软删除时间，NULL 表示未删除' AFTER created_at;
 
--- 列表与未读数都按「deleted_at IS NULL」过滤，补一条同构索引避免过滤后退化为全表扫描。
+-- 列表与未读数都按「recipient_id + deleted_at IS NULL」过滤；未读数额外要求 is_read = 0。
+-- 索引按 (recipient_id, is_read, deleted_at) 组织，让 countUnread 的三个过滤列都走索引，
+-- 无需回表判断 is_read。课程项目数据量下两种写法无差异，这里选与未读数查询最贴合的。
 ALTER TABLE dis_notification
-    ADD KEY idx_notification_recipient_alive (recipient_id, deleted_at, id);
+    ADD KEY idx_notification_recipient_alive (recipient_id, is_read, deleted_at);
