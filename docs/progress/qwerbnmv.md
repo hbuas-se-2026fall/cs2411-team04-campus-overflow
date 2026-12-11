@@ -1,15 +1,35 @@
 # 代一鸣（qwerbnmv）的进度
 
 最后更新：2026-12-11
-当前任务：`#115` S5-06 管理页禁用违规账号（PB-40）— 按评审补前端组件测试
-状态：评审两点瑕疵已处理，PR #127 等 Approve
+当前任务：`#70` T5-13 Grafana 运行健康看板 — 配置与端到端验证已完成，待提 PR
+状态：6 个面板全部有数据，阈值已实测生效，截图已存 `docs/reports/`
 卡在哪：无阻塞。
 下一步：
-- `#127`（#115）等 Approve 后合并
-- 之后 `#70` T5-11 可观测性面板
+- 提交 `#70` 的 PR（`Closes #70`）
+- 当前测试基线：**后端全量 370 个**（`co-discovery-application` 80、`co-discovery-interfaces` 28、`co-discovery-domain` 63、`co-qa-application` **45**、`co-qa-domain` **61**、`co-qa-infrastructure` **4**、`co-reputation-application` 27、`co-reputation-domain` 15、`co-identity-application` **27**、`co-identity-domain` 17、`co-shared-kernel` 2、`ArchitectureTest` 1）；**前端 84 个**（`markdown` 29、`unreadStream` 15、`unreadCount` 12、`AdminPage` 18、`ConfirmDialog` 10）
 - 当前测试基线：**后端全量 370 个**（`co-discovery-application` 80、`co-discovery-interfaces` 28、`co-discovery-domain` 63、`co-qa-application` **45**、`co-qa-domain` **61**、`co-qa-infrastructure` **4**、`co-reputation-application` 27、`co-reputation-domain` 15、`co-identity-application` **27**、`co-identity-domain` 17、`co-shared-kernel` 2、`ArchitectureTest` 1）；**前端 84 个**（`markdown` 29、`unreadStream` 15、`unreadCount` 12、`AdminPage` 18、`ConfirmDialog` 10）
 
 ## 已完成
+
+- **2026-12-11**：`#70` T5-13 Grafana 运行健康看板（PB-42，Should）
+  - **卡面给的配置写法在 Spring Boot 3.4.5 上根本不生效**，这是本卡最重要的发现。卡面要求开 `management.metrics.web.server.request.autotime.percentiles-histogram`，实测指标类型仍是 `# TYPE http_server_requests_seconds summary`、`_bucket` 行数 = 0，P95 面板永远 No data
+  - **根因有三层证据**：① 从 `spring-boot-actuator-autoconfigure-3.4.5.jar` 的 `spring-configuration-metadata.json` 挖出该属性 `deprecation.level = error`，`reason` 明写「Should be configured globally via `management.metrics.distribution.percentiles-histogram`」；② `javap -p` 反编译 `MetricsProperties$Web$Server` 只有 `maxUriTags` 一个字段，**没有 `request` 字段**，而 `MetricsProperties$Distribution` 才有 `getPercentilesHistogram()`；③ 同一 jar 的 A/B 对照实验，卡面写法 `# TYPE ... summary` + `_bucket` 行数 0，`-D` 的 `distribution.percentiles-histogram` 写法 `histogram` + **69 个 `_bucket` 行**
+  - **这个对照实验我第一版做错了，值得记下来**：最初直接用已提交的 jar 加 `-D` 参数跑，拿到 `histogram` + 69 桶，看上去像「卡面写法也能用」。实际是**那个 jar 里已经包含我改好的 yml**，实验组和对照组用的是同一个被污染的产物。重新把 yml 还原成卡面写法、`mvn package` 重新打包、确认 jar 内 `BOOT-INF/classes/application.yml` 确实是 `autotime.percentiles-histogram: true` 之后重跑，才得到干净结论。教训：**验证配置项是否生效时，必须先确认被测产物里没有别的来源把该配置打开**
+  - **改为** `management.metrics.distribution.percentiles-histogram.http.server.requests: true`，配置块内写注释把这条证据链压成三行，避免后来者照着卡面改回去
+  - **6 个面板全部实测有数据**（不是「配置了就算」）：积压 `co_outbox_backlog=0`、P95 `histogram_quantile(...)=0.128765`、发布速率 `rate(co_outbox_published_total[5m])=0.003919`、失败速率 `=0`、死信 `co_outbox_dead_letters=0`、对账不一致 `co_reputation_mismatches=0`
+  - **发布速率的非零值来自真实业务动作**：`POST /api/v1/questions` 写入 `outbox_event`，中继投递后 `co_outbox_published_total` 从 0 → 1，速率面板随即出现台阶。不是造数据造的
+  - **阈值验证不能靠「看着像」**：死信阈值是 `red@1`，正常运行时恒为 0，截图无法证明阈值有效。做法是直接往 `outbox_event` 插一条 `attempts=10`、`published_at=NULL` 的行（中继认领条件是 `attempts < maxAttempts`，所以它不会被消费，稳定停在死信状态），后端 `/actuator/prometheus` 立即返回 `1.0`，Prometheus 下一轮 15s 抓取后 `1`，截图确认面板背景由绿变红，然后 `DELETE` 掉这一行恢复。取证图 `docs/reports/grafana-threshold.png`
+  - **专门排除了一个「疑似阈值写错」的假警报**：首版截图里 P95 面板顶部有条绿色虚线，位置看着像 150ms 而非配置的 300ms。建临时看板把坐标轴上限钉死到 `max: 0.35`，阈值保持仓库原样，截图确认黄虚线**准确落在 300ms**。结论是 `green@null` 基线在轴顶被截断的正常渲染，不是配置错误。临时看板验证完立即 `DELETE /api/dashboards/uid/co-threshold-probe2`，`GET /api/search?query=probe` 返回 0 条，仓库 JSON 未被污染
+  - **但上面那次核查只证明了「阈值数值没写错」，没解决「主截图会误导人」**（评审指出后重做的修正）：P95 实测只有十几毫秒，Grafana 自动缩放把纵轴顶压到 150ms 左右，`yellow@0.3` 的黄线被挤出画面，图顶那条绿虚线（`green@null` 基线，总是画在轴顶）看起来就像「阈值是 150ms」。答辩时老师看这张图会得到错误印象。**修法**是在 dashboard JSON 的 P95 面板 `fieldConfig.defaults` 加 `"max": 1.2`（`min` 原本就是 0），固定 0–1.2s 量程，让 300ms 黄线与 1s 红线始终可见。取 1.2 而不是 1 是为了让红线不贴轴顶、留可读余量。面板 description 里也写明「纵轴上限固定为 1.2s，不是自动缩放」，防止后来者改回自适应。已重截 `docs/reports/grafana.png`，图中 y 轴依次显示 0s / 250ms / 500ms / 750ms / 1s
+  - **description 里的拼写错误 `Q_S-01` 改为 `QS-01`**（从卡面正文抄错，评审指出）。同一句还发现一处**更严重的事实错误**：原文写「`management.metrics.web.server.request.autotime.percentiles-histogram` 没开成 `true`」，照它去改会得到一个不生效的配置——本卡前半段已经证明该属性是 `level=error` 的废弃属性。已改为 `management.metrics.distribution.percentiles-histogram.http.server.requests`，并把「开关必须写在 `distribution.percentiles-histogram` 下」补成第三个易错点（原为两个）
+  - **`docs/reports/README.md` 索引补登两张截图**（评审指出）：该目录有一份索引 README 列出所有报告，新增的 `grafana.png` 与 `grafana-threshold.png` 此前没登记，已补上两行（内容 + 数据来源），与 `docker-baseline.md`、`load-test.md` 的登记格式一致
+  - **数据源 `uid` 必须显式声明**：dashboard JSON 里每个面板都写死 `{"type":"prometheus","uid":"prometheus"}`，不声明 `uid` 时 Grafana 会随机生成，6 个面板会集体报 `Datasource prometheus was not found`。已在 `GET /api/datasources` 确认生效
+  - **数据源 url 用服务名 `prometheus` 而非容器名 `co-prometheus`**：同一 compose 默认网络内 DNS 只解析服务名
+  - **命名卷 `grafana-data` 必须保留且排在最前**：它存 Grafana 自己的 SQLite（用户、设置、告警规则、admin 密码），被两条绑定挂载顶掉就会每次 `down` 都丢配置
+  - **`allowUiUpdates: true` 是有意选择**：答辩演示可能要临时改查询，改坏了重启容器即恢复；设成只读会提示 `Cannot save provisioned dashboard`
+  - **截图用 CDP 而非手工**：`Emulation.setDeviceMetricsOverride` 必须在 `Page.navigate` **之前**（第一版先导航后改尺寸，Grafana 重排导致面板重叠 + 大片空白）；登录走 API（`POST /login` 取 `grafana_session` 再 `Network.setCookie` 注入）比表单登录可靠；等待条件是「6 个 panel header + `No data` 计数为 0 + canvas ≥ 4」而非固定 sleep
+  - **环境侧四个坑（与代码无关但影响复现，已写进交付记录）**：① Docker 引擎起不来，`HypervisorPresent: False`、WSL 报 `HCS_E_HYPERV_NOT_INSTALLED`，需管理员启用 Hyper-V 并重启；② `registry-1.docker.io` 不可达且本机所有代理端口未开放，用 `docker.m.daocloud.io` 拉取后 `docker tag` 回标准名；③ 容器内 Maven 构建报 `status code: 403, Forbidden`，改本地 `mvn -o package` + 只 `COPY` jar 的轻量 Dockerfile（**临时手段，未进仓库**）；④ Flyway 报 `Detected resolved migration not applied to database: 202609010201`，旧数据卷是空的，删卷重建全量建表
+  - **产出**：`deploy/grafana/dashboards/campus-overflow.json`（15842 B，6 面板）、`deploy/grafana/provisioning/{datasources/prometheus.yml,dashboards/default.yml}`、`deploy/docker-compose.yml` 两条只读挂载、`application.yml` 指标开关、`docs/reports/grafana.png`（457 KB）+ `grafana-threshold.png`（152 KB）、交付记录 `docs/交付记录/qwerbnmv/T5-13-grafana/README.md`
 
 - **2026-12-11（评审瑕疵）**：`#115` 处理 PO 提的两点不阻塞瑕疵
   - **`styles.css` 末尾缺换行**（成立，是我引入的）：`develop` 版末尾是 `0x0a`，我改成 `0x7d`（`}`）。补 `\r\n` 后 `git diff` 从「1 增 1 删 + `\ No newline at end of file`」变成干净的 1 增 1 删。全文 229 行都是 CRLF，无混用
