@@ -112,6 +112,13 @@ export const api = {
   adminUsers: (verified = false, page = 1, size = 20) =>
     get<Page<AdminUserRow>>(`/v1/admin/users?verified=${verified}&page=${page}&size=${size}`),
   adminVerify: (userId: number) => request<void>('POST', `/v1/admin/users/${userId}/verify`, {}),
+  /**
+   * 禁用账号并立即让其既有会话失效（后端 `AdminUserService.disable`）。
+   *
+   * 第三个参数 `{}` 不能省：`request` 靠 `body !== undefined` 决定是否带 `Content-Type`，
+   * 不带 body 时后端 CSRF 校验的行为不一样。
+   */
+  adminDisable: (userId: number) => request<void>('POST', `/v1/admin/users/${userId}/disable`, {}),
   adminCreateStaff: (body: {
     username: string; displayName: string; email: string; password: string; role: Role; college?: string;
   }) => request<{ id: number }>('POST', '/v1/admin/users', body),
