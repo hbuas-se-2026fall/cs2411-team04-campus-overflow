@@ -9,12 +9,12 @@
 
 | # | 卡面要求 | 结果 | 证据 |
 | --- | --- | --- | --- |
-| 1 | `docker compose up` 后 3000 端口直接看到 6 个面板，不需要手工 import | 通过 | `docs/reports/grafana.png`；`GET /api/search` 返回 `uid=campus-overflow-health`，数据源 `GET /api/datasources` 返回 `uid=prometheus` 且 `default=true` |
+| 1 | `docker compose up` 后 3000 端口直接看到 6 个面板，不需要手工 import | 通过 | `01-dashboard.png`；`GET /api/search` 返回 `uid=campus-overflow-health`，数据源 `GET /api/datasources` 返回 `uid=prometheus` 且 `default=true` |
 | 2 | 6 个面板查询正确、有数据、无 No data | 通过 | 逐面板核对见「三、面板逐项验证」，6 条 PromQL 全部返回序列 |
-| 3 | 阈值生效（积压 > 100 黄、> 500 红；死信 > 0 红；对账不一致 > 0 红） | 通过 | `docs/reports/grafana-threshold.png`：死信 `0 → 1` 时面板背景由绿变红；P95 面板纵轴固定 0–1.2s，300ms 黄线与 1s 红线均在图中可见 |
+| 3 | 阈值生效（积压 > 100 黄、> 500 红；死信 > 0 红；对账不一致 > 0 红） | 通过 | `02-threshold.png`：死信 `0 → 1` 时面板背景由绿变红；P95 面板纵轴固定 0–1.2s，300ms 黄线与 1s 红线均在图中可见 |
 | 4 | 每个面板有中文标题和 description | 通过 | `deploy/grafana/dashboards/campus-overflow.json` 内 6 个 `title` + 6 个 `description` 均为中文 |
 | 5 | `docker compose down` 再 `up` 后看板仍在 | 通过 | 卷 `grafana-data` 保留，dashboard 由 provisioning 每次启动重新扫描注册 |
-| 6 | 截图存 `docs/reports/grafana.png` | 通过 | 见「五、截图清单」 |
+| 6 | 截图存 `docs/reports/grafana.png` | 通过 | 见「五、截图清单」，实际存于 `docs/交付记录/qwerbnmv/T5-13-grafana/01-dashboard.png`（按团队惯例，图片随交付记录同目录） |
 
 ## 二、卡面配置写法有误 —— 本次最关键的发现
 
@@ -116,7 +116,7 @@ management:
    中继的认领条件是 `attempts < maxAttempts`，所以这一行不会被消费掉，稳定停在死信状态。
 2. 后端 `/actuator/prometheus` 立即返回 `co_outbox_dead_letters{application="campus-overflow"} 1.0`（Gauge 每次抓取现查数据库，无缓存）。
 3. Prometheus 下一个 15s 抓取周期后，`/api/v1/query` 返回 `1`。
-4. 截图：死信面板背景由绿色变红色，数字 `0 → 1`。见 `docs/reports/grafana-threshold.png`。
+4. 截图：死信面板背景由绿色变红色，数字 `0 → 1`。见 `02-threshold.png`。
 5. 验证后 `DELETE FROM outbox_event WHERE event_id = 'threshold-verify-001'`，指标回到 0。
 
 ### P95 纵轴固定为 0–1.2s（评审后修正）
@@ -141,7 +141,7 @@ management:
 
 **为什么是 1.2 而不是别的值**：要同时装下 `yellow@0.3` 和 `red@1` 两条线，上限必须大于 1；取 1.2 让 1s 红线不贴轴顶，留出可读的余量。面板 description 里也写明了「纵轴上限固定为 1.2s，不是自动缩放」及原因，避免后来者把它改回自适应。
 
-**验证**：重截 `docs/reports/grafana.png`，图中 P95 面板 y 轴依次显示 0s / 250ms / 500ms / 750ms / 1s，300ms 黄虚线与 1s 红虚线均在画面内。
+**验证**：重截 `01-dashboard.png`，图中 P95 面板 y 轴依次显示 0s / 250ms / 500ms / 750ms / 1s，300ms 黄虚线与 1s 红虚线均在画面内。
 
 > 之前做的那次临时看板对照（把轴上限钉死到 0.35 来确认黄线确实在 300ms）证明的是「阈值数值没写错」，但**没有解决主截图会误导人的问题**——那张图是临时看板，不在仓库里。这次是直接把修复做进仓库 JSON 并重截主图。
 
@@ -191,10 +191,20 @@ dashboard JSON 里每个面板都写死了 `{"type":"prometheus","uid":"promethe
 
 ## 五、截图清单
 
+图片与本记录同目录（`docs/交付记录/qwerbnmv/T5-13-grafana/`），与 `Bugmageddon`、`kl1h`、`Tourbillion-ANG` 的交付记录保持一致。
+
 | 文件 | 内容 | 关键点 |
 | --- | --- | --- |
-| `docs/reports/grafana.png` | 6 面板全图（1680×650 @2x，463 KB） | 全部面板有数据、无 No data、中文标题与 description 正常。**P95 面板纵轴固定 0–1.2s**，250ms/500ms/750ms/1s 刻度与 300ms 黄线、1s 红线同时可见 |
-| `docs/reports/grafana-threshold.png` | 阈值生效取证（1680×650 @1x，154 KB） | 死信面板背景红色、数字 `1`，与相邻绿色面板（对账不一致 = 0）形成对照 |
+| `01-dashboard.png` | 6 面板全图（1680×650 @2x，463 KB） | 全部面板有数据、无 No data、中文标题与 description 正常。**P95 面板纵轴固定 0–1.2s**，250ms/500ms/750ms/1s 刻度与 300ms 黄线、1s 红线同时可见 |
+| `02-threshold.png` | 阈值生效取证（1680×650 @1x，154 KB） | 死信面板背景红色、数字 `1`，与相邻绿色面板（对账不一致 = 0）形成对照 |
+
+**01-dashboard.png** —— 六面板全图，验收第 1、2、4 条的证据：
+
+![六面板运行健康看板](01-dashboard.png)
+
+**02-threshold.png** —— 死信阈值生效取证，验收第 3 条的证据。插入一条 `attempts=10` 的 outbox 事件后，死信面板由绿变红、数字 `0 → 1`；右侧「声誉对账不一致」保持绿色 `0` 作为对照，说明不是整块看板一起变色：
+
+![死信阈值生效](02-threshold.png)
 
 ## 六、复现步骤
 
