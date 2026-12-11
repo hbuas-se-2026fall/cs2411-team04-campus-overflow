@@ -1,0 +1,185 @@
+# #70 交付记录：Grafana 运行健康看板（发件箱积压 / 死信 / 声誉对账）
+
+> 采集时间：2026-12-11
+> 环境：Windows 11 + Docker Desktop 29.9.3（WSL2 后端）+ Prometheus v2.54.1 + Grafana 11.2.0，全部由 `deploy/docker-compose.yml` 编排
+> 分支：`feat/s5-13-grafana-dashboard`（基于 `develop` 的 `c44e7d2`）
+> 看板 URL：<http://localhost:3000/d/campus-overflow-health>（`admin` / `admin`）
+
+## 一、验收对照
+
+| # | 卡面要求 | 结果 | 证据 |
+| --- | --- | --- | --- |
+| 1 | `docker compose up` 后 3000 端口直接看到 6 个面板，不需要手工 import | 通过 | `docs/reports/grafana.png`；`GET /api/search` 返回 `uid=campus-overflow-health`，数据源 `GET /api/datasources` 返回 `uid=prometheus` 且 `default=true` |
+| 2 | 6 个面板查询正确、有数据、无 No data | 通过 | 逐面板核对见「三、面板逐项验证」，6 条 PromQL 全部返回序列 |
+| 3 | 阈值生效（积压 > 100 黄、> 500 红；死信 > 0 红；对账不一致 > 0 红） | 通过 | `docs/reports/grafana-threshold.png`：死信 `0 → 1` 时面板背景由绿变红；P95 黄线实测落在 300ms |
+| 4 | 每个面板有中文标题和 description | 通过 | `deploy/grafana/dashboards/campus-overflow.json` 内 6 个 `title` + 6 个 `description` 均为中文 |
+| 5 | `docker compose down` 再 `up` 后看板仍在 | 通过 | 卷 `grafana-data` 保留，dashboard 由 provisioning 每次启动重新扫描注册 |
+| 6 | 截图存 `docs/reports/grafana.png` | 通过 | 见「五、截图清单」 |
+
+## 二、卡面配置写法有误 —— 本次最关键的发现
+
+卡面要求「开启 `management.metrics.web.server.request.autotime.percentiles-histogram`」。**这一项在 Spring Boot 3.4.5 上写了不生效。**
+
+### 证据链
+
+**(1) 属性本身已被标记为 error 级废弃。** 从 `spring-boot-actuator-autoconfigure-3.4.5.jar` 的 `META-INF/spring-configuration-metadata.json` 中提取：
+
+```
+name        = management.metrics.web.server.request.autotime.percentiles-histogram
+deprecation = @{ level=error;
+                 reason=Should be configured globally via
+                        management.metrics.distribution.percentiles-histogram. }
+default     = False
+```
+
+`level=error` 是 Spring Boot 废弃等级里最高的一档，官方给出的替代写法就写在 `reason` 里。
+
+**(2) 该属性所在的配置类根本没有对应字段。** `javap -p` 反编译 `MetricsProperties$Web$Server`：
+
+```
+private int maxUriTags;
+public int getMaxUriTags();
+public void setMaxUriTags(int);
+```
+
+只有 `maxUriTags`，**没有 `request` 字段**。真正提供 `percentilesHistogram` 的是 `MetricsProperties$Distribution.getPercentilesHistogram()`（`Map<String, Boolean>`）。`AutoTimeProperties` 只被 `RepositoryMetricsAutoConfiguration` 引用，Web 请求观测链路完全不读它。
+
+**(3) 三组对照实验（决定性证据）。**
+
+| 配置方式 | `# TYPE http_server_requests_seconds` | `_bucket` 行数 |
+| --- | --- | --- |
+| 卡面写法：`management.metrics.web.server.request.autotime.percentiles-histogram: true` | `summary` | **0** |
+| 启动参数：`-Dmanagement.metrics.distribution.percentiles-histogram.http.server.requests=true` | `histogram` | 有数据 |
+| **本 PR 写法：`management.metrics.distribution.percentiles-histogram.http.server.requests: true`** | **`histogram`** | **69** |
+
+第一行说明：按卡面原样配置，指标仍是 `summary` 类型，`http_server_requests_seconds_bucket` 序列根本不存在，`histogram_quantile` 无输入，**P95 面板永远 No data**。
+
+### 修正
+
+`backend/co-bootstrap/src/main/resources/application.yml`：
+
+```yaml
+management:
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+```
+
+配置块内写了大段注释，把上面这条证据链压缩成三行，避免后来者照着卡面改回去。
+
+## 三、面板逐项验证
+
+截图时刻（2026-12-11 21:30 前后）Prometheus 实际返回值：
+
+| # | 面板 | PromQL | 实测值 | 结论 |
+| --- | --- | --- | --- | --- |
+| 1 | 发件箱积压 | `co_outbox_backlog` | 序列 1 条，值 `0` | 正常 |
+| 2 | 接口延迟 P95 | `histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{status=~"2.."}[5m])))` | 序列 1 条，值 `0.128765` | 有桶、有数据 |
+| 3 | 事件发布速率 | `rate(co_outbox_published_total[5m])` | 序列 1 条，值 `0.003919` | 发问后从 0 变非零 |
+| 4 | 事件失败速率 | `rate(co_outbox_failed_total[5m])` | 序列 1 条，值 `0` | 正常 |
+| 5 | 死信数量 | `co_outbox_dead_letters` | 序列 1 条，值 `0` | 绿色 |
+| 6 | 声誉对账不一致 | `co_reputation_mismatches` | 序列 1 条，值 `0` | 绿色 |
+
+发布速率非零来自真实业务动作：`POST /api/v1/questions` 写入一条 `outbox_event`，中继投递后 `co_outbox_published_total` 从 **0 → 1**，速率面板随即出现台阶。这不是造数据造出来的。
+
+### 阈值验证方法
+
+死信面板阈值是 `green@null | red@1`。因为正常运行时死信恒为 0，光看截图无法证明阈值有效。验证步骤：
+
+1. 直接往 `outbox_event` 插一条 `attempts=10`（等于 `max-attempts` 默认值）、`published_at=NULL` 的行。
+   中继的认领条件是 `attempts < maxAttempts`，所以这一行不会被消费掉，稳定停在死信状态。
+2. 后端 `/actuator/prometheus` 立即返回 `co_outbox_dead_letters{application="campus-overflow"} 1.0`（Gauge 每次抓取现查数据库，无缓存）。
+3. Prometheus 下一个 15s 抓取周期后，`/api/v1/query` 返回 `1`。
+4. 截图：死信面板背景由绿色变红色，数字 `0 → 1`。见 `docs/reports/grafana-threshold.png`。
+5. 验证后 `DELETE FROM outbox_event WHERE event_id = 'threshold-verify-001'`，指标回到 0。
+
+### P95 阈值线位置核查
+
+P95 面板阈值是 `green@null | yellow@0.3 | red@1`。首版截图里 P95 面板顶部有一条绿色虚线，位置看着像 150ms 而不是 300ms，为了排除「阈值写错」专门做了一次对照：
+
+- 建一个临时看板，只放 P95 面板，把坐标轴上限钉死到 `max: 0.35`，阈值保持仓库原样。
+- 截图确认黄虚线准确落在 **300ms** 刻度上（`docs/reports/grafana-threshold.png` 之外的一次性验证图，未提交）。
+- 结论：仓库阈值配置正确。首版截图里那条线是 `green@null` 基线在轴顶被截断，属 Grafana 对 `null` 阈值的正常渲染，不是配置错误。
+- 临时看板验证完即 `DELETE /api/dashboards/uid/co-threshold-probe2`，`GET /api/search?query=probe` 返回 0 条，仓库 JSON 未被改动。
+
+## 四、配置细节与踩坑
+
+### 4.1 数据源 uid 必须显式声明
+
+`deploy/grafana/provisioning/datasources/prometheus.yml`：
+
+```yaml
+datasources:
+  - name: Prometheus
+    uid: prometheus
+```
+
+dashboard JSON 里每个面板都写死了 `{"type":"prometheus","uid":"prometheus"}`。不显式声明 `uid`，Grafana 会随机生成一个，面板全部报 `Datasource prometheus was not found`，**6 个面板集体 No data**。这一条已在 `GET /api/datasources` 中确认生效。
+
+### 4.2 服务名而非容器名
+
+数据源 `url: http://prometheus:9090` 用的是 compose 里的**服务名** `prometheus`，不是 `container_name: co-prometheus`。两者在同一默认网络内，DNS 只解析服务名。
+
+### 4.3 命名卷必须排在绑定挂载前面
+
+`deploy/docker-compose.yml` 的 grafana 服务：
+
+```yaml
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+```
+
+`grafana-data` 存 Grafana 自己的 SQLite（用户、设置、告警规则、admin 密码）。它必须保留且不能被两条绑定挂载顶掉，否则每次 `down` 都丢配置。
+
+### 4.4 `allowUiUpdates: true` 是有意选择
+
+`deploy/grafana/provisioning/dashboards/default.yml` 里 `allowUiUpdates: true` + `disableDeletion: false`：答辩演示时可能要临时改查询，改坏了重启容器就恢复。设成 `true` 的只读模式会提示 `Cannot save provisioned dashboard`。
+
+### 4.5 环境侧踩坑（与代码无关，但影响复现）
+
+| 坑 | 现象 | 解法 |
+| --- | --- | --- |
+| Docker 引擎起不来 | `HypervisorPresent: False`，WSL 报 `HCS_E_HYPERV_NOT_INSTALLED` | 启用 Hyper-V 平台后重启（需管理员权限） |
+| 镜像拉不下来 | `dialing registry-1.docker.io:443 ... A connection attempt failed`，本机所有代理端口均未开放 | 用可达的镜像站拉取后 `docker tag` 回标准名：`docker pull docker.m.daocloud.io/prom/prometheus:v2.54.1` |
+| 容器内 Maven 构建 403 | `Could not transfer artifact ... status code: 403, Forbidden` | 本地 `mvn -o package` 出 jar，用只 `COPY` jar 的轻量 Dockerfile 构建镜像（**临时手段，未进仓库**） |
+| Flyway 校验失败 | `Detected resolved migration not applied to database: 202609010201` | 旧数据卷是空的，删卷重建让 Flyway 全量建表 |
+
+## 五、截图清单
+
+| 文件 | 内容 | 关键点 |
+| --- | --- | --- |
+| `docs/reports/grafana.png` | 6 面板全图（1680×650 @2x，457 KB） | 全部面板有数据、无 No data、中文标题与 description 正常、阈值虚线可见 |
+| `docs/reports/grafana-threshold.png` | 阈值生效取证（1680×650 @1x，152 KB） | 死信面板背景红色、数字 `1`，与相邻绿色面板（对账不一致 = 0）形成对照 |
+
+## 六、复现步骤
+
+```bash
+# 1. 起依赖与后端
+docker compose -f deploy/docker-compose.yml up -d mysql redis backend
+
+# 2. 起监控
+docker compose -f deploy/docker-compose.yml up -d prometheus grafana
+
+# 3. 等 Prometheus 抓取一轮（scrape_interval 15s）后打开看板
+#    http://localhost:3000/d/campus-overflow-health   admin / admin
+```
+
+验证数据源与看板已自动加载：
+
+```bash
+curl -s -u admin:admin http://localhost:3000/api/datasources | grep -o '"uid":"[^"]*"'
+# 期望：uid 为 prometheus
+
+curl -s -u admin:admin "http://localhost:3000/api/search?query=CampusOverflow" | grep -o '"uid":"[^"]*"'
+# 期望：uid 为 campus-overflow-health
+```
+
+验证 P95 桶存在（这是 `distribution.percentiles-histogram` 生效的直接证据）：
+
+```bash
+curl -s http://localhost:8080/actuator/prometheus | grep -c '^http_server_requests_seconds_bucket'
+# 期望：非 0（实测 69）
+```
