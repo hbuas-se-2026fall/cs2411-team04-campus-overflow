@@ -167,6 +167,70 @@ class QuestionQueryServiceTest {
     }
 
     @Test
+    @DisplayName("详情：回答作者可以删除自己未被采纳的回答")
+    void answerAuthorCanDeleteOwnUnacceptedAnswer() {
+        Actor hong = new Actor(2, "小红", Role.STUDENT);
+
+        AnswerView answer = service.detail(QUESTION_ID, hong).answers().get(0);
+
+        assertThat(answer.canEdit()).isTrue();
+        assertThat(answer.canDelete()).isTrue();
+    }
+
+    @Test
+    @DisplayName("详情：非作者不能删除别人的回答")
+    void otherUserCannotDeleteAnswer() {
+        AnswerView answer = service.detail(QUESTION_ID, ming).answers().get(0);
+
+        assertThat(answer.canEdit()).isFalse();
+        assertThat(answer.canDelete()).isFalse();
+    }
+
+    @Test
+    @DisplayName("详情：课程管理者可以删除别人的回答")
+    void courseManagerCanDeleteOthersAnswer() {
+        identity.withCourseManager(9L);
+        Actor teacher = new Actor(9, "王老师", Role.TEACHER);
+
+        AnswerView answer = service.detail(QUESTION_ID, teacher).answers().get(0);
+
+        assertThat(answer.canDelete()).isTrue();
+    }
+
+    @Test
+    @DisplayName("详情：回答被采纳后，作者本人不能再删（canEdit 仍为真）")
+    void answerAuthorCannotDeleteAcceptedAnswer() {
+        readModel.questions.set(0, new QuestionRow(QUESTION_ID, 1L, 100L, "红黑树插入后为什么必须旋转？",
+                "正文", List.of("数据结构"), ANSWER_ID, 3, 1, 7, NOW, NOW));
+        Actor hong = new Actor(2, "小红", Role.STUDENT);
+
+        AnswerView answer = service.detail(QUESTION_ID, hong).answers().get(0);
+
+        assertThat(answer.accepted()).isTrue();
+        assertThat(answer.canEdit()).as("采纳不限制编辑").isTrue();
+        assertThat(answer.canDelete()).as("已采纳回答只能由课程管理者删除").isFalse();
+    }
+
+    @Test
+    @DisplayName("详情：课程管理者可以删除已被采纳的回答")
+    void courseManagerCanDeleteAcceptedAnswer() {
+        readModel.questions.set(0, new QuestionRow(QUESTION_ID, 1L, 100L, "红黑树插入后为什么必须旋转？",
+                "正文", List.of("数据结构"), ANSWER_ID, 3, 1, 7, NOW, NOW));
+        identity.withCourseManager(9L);
+        Actor teacher = new Actor(9, "王老师", Role.TEACHER);
+
+        AnswerView answer = service.detail(QUESTION_ID, teacher).answers().get(0);
+
+        assertThat(answer.canDelete()).isTrue();
+    }
+
+    @Test
+    @DisplayName("详情：匿名访问的回答 canDelete 为假")
+    void anonymousCannotDeleteAnswer() {
+        assertThat(service.detail(QUESTION_ID, null).answers().get(0).canDelete()).isFalse();
+    }
+
+    @Test
     @DisplayName("热门标签：limit ≤ 0 直接返回空列表，不打扰读模型")
     void popularTagsIgnoresNonPositiveLimit() {
         assertThat(service.popularTags(0)).isEmpty();
