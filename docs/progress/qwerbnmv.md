@@ -1,15 +1,25 @@
 # 代一鸣（qwerbnmv）的进度
 
-最后更新：2026-12-10
-当前任务：`#116` T5-07 评论软删除（批次 5）
-状态：后端全栈完成，全量 364 测试全绿，待开 PR
+最后更新：2026-12-11
+当前任务：`#116` T5-07 评论软删除（批次 5）— 评审后修正
+状态：评审 2 处建议已改完，全量 365 测试全绿，待推送
 卡在哪：无阻塞。
 下一步：
-- `#116` 开 PR（`Closes #116`）
-- 之后 `#115` T5-08 管理员禁用用户前端 → `#70` T5-11 可观测性面板
-- 当前测试基线：**全量 364 个**（`co-qa-domain` **61**、`co-qa-application` **44**、`co-qa-infrastructure` **4**、`co-discovery-application` 80、`co-discovery-interfaces` 28、`co-discovery-domain` 63、`co-reputation-application` 27、`co-reputation-domain` 15、`co-identity-application` 22、`co-identity-domain` 17、`co-shared-kernel` 2、`ArchitectureTest` 1）
+- `#116` 推送修正、回复评审
+- `#127`（#115）补 milestone Sprint 5 与 `layer:application` 标签
+- 按 PO 指定顺序合并：**先合 #126**，#127 再 rebase 解 `docs/progress/qwerbnmv.md` 冲突
+- 之后 `#70` T5-11 可观测性面板
+- 当前测试基线：**全量 365 个**（`co-qa-domain` **61**、`co-qa-application` **45**、`co-qa-infrastructure` **4**、`co-discovery-application` 80、`co-discovery-interfaces` 28、`co-discovery-domain` 63、`co-reputation-application` 27、`co-reputation-domain` 15、`co-identity-application` 22、`co-identity-domain` 17、`co-shared-kernel` 2、`ArchitectureTest` 1）
 
 ## 已完成
+
+- **2026-12-11（评审后修正）**：`#116` T5-07 评论软删除按 PO 评审意见补两处
+  - **P1 级联删除全表扫**（成立）：`qa_init` 建 `qa_comment` 时 `parent_id BIGINT NULL`（`V202609010200__qa_init.sql:58`）上没有任何索引，只有 `PRIMARY KEY (id)` 与 `KEY idx_comment_question (question_id)`。而级联软删走 Spring Data 派生查询 `CommentJpaRepository.findByParentId(long)`，`CommentService.delete` 每删一条评论调一次。**`V202609010201` 加的 `idx_comment_question_alive (question_id, deleted_at)` 覆盖不到**——联合索引最左前缀是 `question_id`，按 `parent_id` 等值查用不上。新建 `V202609010202__qa_comment_parent_index.sql`：`CREATE INDEX idx_comment_parent ON qa_comment (parent_id);`。两条索引服务两条不同路径，不能互相替代
+  - **P2 已删评论仍能被回复**（成立，是真实可达的竞态）：`CommentService.post` 取父评论原本没有过滤 `deleted()`，而同类的 `delete`（`:85`）刻意加了 `.filter(c -> !c.deleted())`，两处不对称。后果是父评论软删后仍能发二级回复 → 回复的 `parent_id` 指向已删评论 → 读模型 `deleted_at IS NULL` 把父评论滤掉 → 回复变孤儿；而 `QuestionDetailPage.tsx:180` 是平铺 `comments.map()` 不分组的，孤儿会显示成无主的顶层评论。「页面加载后、提交前父评论被别人删掉」就是真实路径。修法与 `delete` 对称，错误码仍用 `QA-1018`（语义就是「父评论不存在」）
+  - **补 `CommentServiceTest#postingReplyToDeletedParentIsNotFound`**（发评论 → 删它 → 再回复它 → 期望 `QA-1018`），并断言 `comments.all()` 只有 1 条（无新增孤儿）、`findByParentId(parentId)` 为空、事件数仍是 1（失败的发帖不发事件）
+  - **做了对照实验证明用例有效**：临时去掉 `.filter(c -> !c.deleted())` → `postingReplyToDeletedParentIsNotFound:132` 立即变红（`Tests run: 12, Failures: 1, Errors: 0`）；还原后全绿。不是摆设
+  - **用例数 18 → 19**（`CommentServiceTest` 11 → 12），全量 **364 → 365**；`co-qa-application` 44 → **45**
+  - **未改已有断言、未删测试、未加 `@Disabled`**
 
 - **2026-12-10**：`#116` T5-07 评论软删除（PB-15，Must）
   - **卡面 3 处描述不准，按正确做法实现并在 PR 里单列**：① 第 2 步漏列 `deletedAt()` 访问器，但第 3.5 步的适配器代码直接调用它——不加编译不过，`Question.java:165`/`Answer.java:112` 都有先例；② 第 3 步只说 `CommentRepository` 加 `findByParentId`，实际两个实现（`CommentJpaRepository` 派生查询 + `QaTestFixtures.InMemoryComments`）都得改；③ 迁移额外加了 `idx_comment_question_alive (question_id, deleted_at)`

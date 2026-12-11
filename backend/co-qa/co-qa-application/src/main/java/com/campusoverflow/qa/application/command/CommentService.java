@@ -41,6 +41,12 @@ public class CommentService {
     /**
      * 发表评论或二级回复。业务校验（正文 2–600 字、只能回复顶层评论、父子须挂同一对象）全在领域层，
      * 这里只解析问题 id（评论总是挂在问题下，即使目标是一条回答）并发出站事件。
+     *
+     * <p><b>父评论已删除时同样返回 404 {@code QA-1018}</b>，与 {@link #delete} 的
+     * {@code filter(c -> !c.deleted())} 对称。否则父评论被软删后仍能发出二级回复，
+     * 而读模型 {@code JdbcQaReadModel.findComments} 的 {@code deleted_at IS NULL} 会把父评论
+     * 过滤掉，这条回复就变成没有父节点的孤儿——页面是平铺渲染的，会显示成一条无主的顶层评论。
+     * 「页面加载后、提交前父评论被别人删掉」是真实可达的竞态，不是纯理论问题。
      */
     @Transactional
     public long post(Actor actor, PostCommentCommand cmd) {
@@ -48,6 +54,7 @@ public class CommentService {
 
         Comment parent = cmd.parentId() == null ? null
                 : comments.findById(cmd.parentId())
+                        .filter(c -> !c.deleted())
                         .orElseThrow(() -> new NotFoundException("QA-1018", "父评论不存在：" + cmd.parentId()));
 
         Comment comment = Comment.post(cmd.targetType(), cmd.targetId(), questionId, actor.userId(), parent,

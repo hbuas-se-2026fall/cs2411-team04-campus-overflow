@@ -124,6 +124,24 @@ class CommentServiceTest {
     }
 
     @Test
+    @DisplayName("父评论已软删除：再回复它也是 404 QA-1018，不会留下孤儿回复")
+    void postingReplyToDeletedParentIsNotFound() {
+        long parentId = postComment();
+        service.delete(ming, parentId);
+
+        assertThatThrownBy(() -> service.post(hong,
+                new PostCommentCommand(TargetType.QUESTION, questionId, parentId, "回复一条已删的评论")))
+                .isInstanceOf(NotFoundException.class)
+                .extracting(e -> ((DomainException) e).code())
+                .isEqualTo("QA-1018");
+        // 只有那条被删的父评论，没有新增孤儿
+        assertThat(comments.all()).hasSize(1);
+        assertThat(comments.findByParentId(parentId)).isEmpty();
+        // 事件数仍是 1（父评论那条），失败的发帖不发事件
+        assertThat(events.ofType(CommentPostedEvent.class)).hasSize(1);
+    }
+
+    @Test
     @DisplayName("目标不存在：问题 QA-4001 / 回答 QA-4002")
     void missingTargetIsNotFound() {
         assertThatThrownBy(() -> service.post(ming,
