@@ -1,15 +1,37 @@
 # 代一鸣（qwerbnmv）的进度
 
-最后更新：2026-12-06
-当前任务：`#65` T4-06 通知红点 SSE + 问题列表压测（批次 4）
-状态：两项功能完成 + 两轮评审意见全部处理，复审结论「可以 Approve」，待正式批准
+最后更新：2026-12-11
+当前任务：`#116` T5-07 评论软删除（批次 5）— 评审后修正
+状态：评审 2 处建议已改完，全量 365 测试全绿，待推送
 卡在哪：无阻塞。
 下一步：
-- `#61` 的 PR（#99）等 PO Approve（CI 已全绿，400 行已获 PO 批准不压缩）
-- `#65` 的 PR（#104）复审通过，等 Tourbillion-ANG 正式 Approve
-- 当前测试基线：**全量 346 个**（`co-discovery-application` **80**、`co-discovery-interfaces` **28**、`co-discovery-domain` **63**、`co-qa-application` **38**、`co-qa-domain` 53、`co-reputation-application` 27、`co-reputation-domain` 15、`co-identity-application` 22、`co-identity-domain` 17、`co-shared-kernel` 2、`ArchitectureTest` 1）；前端 `tsc --noEmit`、`vitest run`（**56 passed**）、`vite build` 均 exit=0
+- `#116` 推送修正、回复评审
+- `#127`（#115）补 milestone Sprint 5 与 `layer:application` 标签
+- 按 PO 指定顺序合并：**先合 #126**，#127 再 rebase 解 `docs/progress/qwerbnmv.md` 冲突
+- 之后 `#70` T5-11 可观测性面板
+- 当前测试基线：**全量 365 个**（`co-qa-domain` **61**、`co-qa-application` **45**、`co-qa-infrastructure` **4**、`co-discovery-application` 80、`co-discovery-interfaces` 28、`co-discovery-domain` 63、`co-reputation-application` 27、`co-reputation-domain` 15、`co-identity-application` 22、`co-identity-domain` 17、`co-shared-kernel` 2、`ArchitectureTest` 1）
 
 ## 已完成
+
+- **2026-12-11（评审后修正）**：`#116` T5-07 评论软删除按 PO 评审意见补两处
+  - **P1 级联删除全表扫**（成立）：`qa_init` 建 `qa_comment` 时 `parent_id BIGINT NULL`（`V202609010200__qa_init.sql:58`）上没有任何索引，只有 `PRIMARY KEY (id)` 与 `KEY idx_comment_question (question_id)`。而级联软删走 Spring Data 派生查询 `CommentJpaRepository.findByParentId(long)`，`CommentService.delete` 每删一条评论调一次。**`V202609010201` 加的 `idx_comment_question_alive (question_id, deleted_at)` 覆盖不到**——联合索引最左前缀是 `question_id`，按 `parent_id` 等值查用不上。新建 `V202609010202__qa_comment_parent_index.sql`：`CREATE INDEX idx_comment_parent ON qa_comment (parent_id);`。两条索引服务两条不同路径，不能互相替代
+  - **P2 已删评论仍能被回复**（成立，是真实可达的竞态）：`CommentService.post` 取父评论原本没有过滤 `deleted()`，而同类的 `delete`（`:85`）刻意加了 `.filter(c -> !c.deleted())`，两处不对称。后果是父评论软删后仍能发二级回复 → 回复的 `parent_id` 指向已删评论 → 读模型 `deleted_at IS NULL` 把父评论滤掉 → 回复变孤儿；而 `QuestionDetailPage.tsx:180` 是平铺 `comments.map()` 不分组的，孤儿会显示成无主的顶层评论。「页面加载后、提交前父评论被别人删掉」就是真实路径。修法与 `delete` 对称，错误码仍用 `QA-1018`（语义就是「父评论不存在」）
+  - **补 `CommentServiceTest#postingReplyToDeletedParentIsNotFound`**（发评论 → 删它 → 再回复它 → 期望 `QA-1018`），并断言 `comments.all()` 只有 1 条（无新增孤儿）、`findByParentId(parentId)` 为空、事件数仍是 1（失败的发帖不发事件）
+  - **做了对照实验证明用例有效**：临时去掉 `.filter(c -> !c.deleted())` → `postingReplyToDeletedParentIsNotFound:132` 立即变红（`Tests run: 12, Failures: 1, Errors: 0`）；还原后全绿。不是摆设
+  - **用例数 18 → 19**（`CommentServiceTest` 11 → 12），全量 **364 → 365**；`co-qa-application` 44 → **45**
+  - **未改已有断言、未删测试、未加 `@Disabled`**
+
+- **2026-12-10**：`#116` T5-07 评论软删除（PB-15，Must）
+  - **卡面 3 处描述不准，按正确做法实现并在 PR 里单列**：① 第 2 步漏列 `deletedAt()` 访问器，但第 3.5 步的适配器代码直接调用它——不加编译不过，`Question.java:165`/`Answer.java:112` 都有先例；② 第 3 步只说 `CommentRepository` 加 `findByParentId`，实际两个实现（`CommentJpaRepository` 派生查询 + `QaTestFixtures.InMemoryComments`）都得改；③ 迁移额外加了 `idx_comment_question_alive (question_id, deleted_at)`
+  - **适配器 `save` 的更新分支必须改**：原来是「有 id 就早退」，而软删除是「改」不是「增」。早退的话 `softDelete` 只改内存里的 `deletedAt`，数据库永远 NULL，删除功能静默失效；而测试替身 `InMemoryComments.save` 是无条件 `store.put`，反而全绿。改成与 `AnswerRepositoryAdapter` 同形状，更新分支只回写 `deletedAt` 一个字段（其余字段都是 `final`）
+  - **幂等只有一条路径**：领域层 `softDelete` 不写「已删除就幂等返回」的分支，重复删除由应用层 `.filter(c -> !c.deleted())` 过滤后抛 `QA-4003`。依据是 `QA-4003` 定义字面就含「已删除」。两处都判会让同一结果有两条代码路径。`CommentDeleteTest#domainDoesNotGuardAgainstRepeatedDelete` 专门钉住
+  - **新开 `QA-3005` 而不是复用 `QA-3003`**：`QA-3003` 的文案已被问题和回答两处共用，再塞进评论会让「一码多义」从 2 处涨到 3 处，前端无法按码区分是哪类内容被拒
+  - **`QA-4003` 落地后 `QA-1018` 语义收窄**：`QA-1018` 只管「回复时父评论查不到」，`QA-4003` 管「删除时目标评论查不到或已删」，错误码对照表里写明分工。同时把表头统计从 62 码/90 处更新为 **64 码/92 处**，基线改为 `develop@4b0fda4`
+  - **级联软删二级回复**：`Comment.post` 限制「只能回复顶层评论」，最多两层，成本只有一次 `findByParentId`。**级联时对回复传 `actorManagesCourse = true`**——操作人已通过父评论的权限校验，不该因为回复是别人写的就删不掉。`findByParentId` 不过滤 `deleted_at IS NULL`，级联要看到已删的回复避免重复 `softDelete`
+  - **读模型测试断言 SQL 文本而非查数据**：`co-qa-infrastructure` 无测试库（全仓无 H2、无 Testcontainers 的 test 依赖），起真库只验一条 `WHERE` 成本远超收益；而「删掉的评论还能查出来」的根因**只可能**是 SQL 少了 `deleted_at IS NULL`。用 Mockito mock `NamedParameterJdbcTemplate` + `ArgumentCaptor` 抓 SQL，同时断言过滤条件挂在 `question_id` 之后、无 `JOIN`（防止把 `qa_question` 的 `deleted_at` 条件抄过来——两张表都有这个列名，抄错不报错但语义完全不同）
+  - **新增 18 个用例**：`CommentDeleteTest` 8（domain）、`CommentServiceTest` +6（application）、`JdbcQaReadModelTest` 4（infrastructure，该模块原本没有 `src/test`）。已有测试零改动，只做了两处编译必要的适配（`InMemoryComments` 加 `findByParentId` 实现、`CommentServiceTest` 构造加 `identity` 参数）
+  - **验证**：`mvn -B -o -f backend/pom.xml test` 全量 **364 全绿**（`co-qa-domain` 53 → **61**、`co-qa-application` 38 → **44**、`co-qa-infrastructure` 0 → **4**，其余不变）；`ArchitectureTest` 1/1 通过，`Comment` 只 import `shared.domain` 与 `shared.security`，无 Spring 注解
+
 
 - **2026-12-06（复审后修正）**：`#65` 按复审意见（`D:\qq\PR104-复审意见.md`）补两个非阻塞的并发收尾
   - **复审结论**：上一轮 2 个 P1 都改到了根上，P2-3/P2-5/P3-2/P3-8 都能对上，P2-4/P2-6 的取舍被接受；剩两个非阻塞建议

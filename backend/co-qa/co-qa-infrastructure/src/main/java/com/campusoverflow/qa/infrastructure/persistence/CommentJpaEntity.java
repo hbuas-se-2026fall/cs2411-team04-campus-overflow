@@ -37,6 +37,12 @@ public class CommentJpaEntity {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
+    /**
+     * 软删除时间戳（ADR-006）。新建的评论一定是 null，所以构造器不带这个参数，走字段默认值。
+     */
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
+
     protected CommentJpaEntity() {
     }
 
@@ -59,4 +65,7 @@ public class CommentJpaEntity {
     public Long getParentId() { return parentId; }
     public String getBody() { return body; }
     public Instant getCreatedAt() { return createdAt; }
+
+    public Instant getDeletedAt() { return deletedAt; }
+    public void setDeletedAt(Instant deletedAt) { this.deletedAt = deletedAt; }
 }
