@@ -15,9 +15,10 @@ public class Notification {
     private final String sourceEventId;
     private boolean read;
     private final Instant createdAt;
+    private Instant deletedAt;
 
     private Notification(Long id, long recipientId, NotificationType type, String title, String link,
-                         String sourceEventId, boolean read, Instant createdAt) {
+                         String sourceEventId, boolean read, Instant createdAt, Instant deletedAt) {
         this.id = id;
         this.recipientId = recipientId;
         this.type = Objects.requireNonNull(type);
@@ -26,6 +27,7 @@ public class Notification {
         this.sourceEventId = Objects.requireNonNull(sourceEventId);
         this.read = read;
         this.createdAt = createdAt;
+        this.deletedAt = deletedAt;
     }
 
     /** 通知标题的最大长度，与 {@code dis_notification.title VARCHAR(200)} 对齐。 */
@@ -55,12 +57,19 @@ public class Notification {
         if (normalizedTitle.codePointCount(0, normalizedTitle.length()) > MAX_TITLE_LENGTH) {
             normalizedTitle = normalizedTitle.substring(0, normalizedTitle.offsetByCodePoints(0, MAX_TITLE_LENGTH));
         }
-        return new Notification(null, recipientId, type, normalizedTitle, link, sourceEventId, false, now);
+        return new Notification(null, recipientId, type, normalizedTitle, link, sourceEventId, false, now, null);
+    }
+
+    /** 兼容原有调用点：未删除的通知重建。 */
+    public static Notification reconstitute(Long id, long recipientId, NotificationType type, String title,
+                                            String link, String sourceEventId, boolean read, Instant createdAt) {
+        return reconstitute(id, recipientId, type, title, link, sourceEventId, read, createdAt, null);
     }
 
     public static Notification reconstitute(Long id, long recipientId, NotificationType type, String title,
-                                            String link, String sourceEventId, boolean read, Instant createdAt) {
-        return new Notification(id, recipientId, type, title, link, sourceEventId, read, createdAt);
+                                            String link, String sourceEventId, boolean read, Instant createdAt,
+                                            Instant deletedAt) {
+        return new Notification(id, recipientId, type, title, link, sourceEventId, read, createdAt, deletedAt);
     }
 
     /**
@@ -84,6 +93,26 @@ public class Notification {
         this.id = id;
     }
 
+    /**
+     * 软删除：只有接收者本人能删，其他人抛 {@code ForbiddenException("DIS-3002")}。
+     *
+     * <p><b>权限判定在幂等判定之前</b>：与 {@link #markRead(long)} 同理，已删除的通知对非接收者
+     * 再去删除时也必须得到一致的 403，而不是静默成功——否则越权者能从「没有报错」推断出
+     * 「这条通知已删除」这一信息。
+     *
+     * <p>重复删除幂等（保留首次删除时间）：前端网络重试、双击都可能重复提交，把重复删除
+     * 当成错误会让用户看到莫名其妙的失败提示。
+     */
+    public void softDelete(long actorId, Instant now) {
+        if (actorId != recipientId) {
+            throw new ForbiddenException("DIS-3002", "只能删除自己的通知");
+        }
+        if (deletedAt != null) {
+            return;
+        }
+        this.deletedAt = Objects.requireNonNull(now, "now");
+    }
+
     public Long id() { return id; }
     public long recipientId() { return recipientId; }
     public NotificationType type() { return type; }
@@ -92,4 +121,6 @@ public class Notification {
     public String sourceEventId() { return sourceEventId; }
     public boolean read() { return read; }
     public Instant createdAt() { return createdAt; }
+    public Instant deletedAt() { return deletedAt; }
+    public boolean deleted() { return deletedAt != null; }
 }

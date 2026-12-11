@@ -11,11 +11,12 @@ public interface NotificationJpaRepository extends JpaRepository<NotificationJpa
 
     boolean existsBySourceEventIdAndRecipientId(String sourceEventId, long recipientId);
 
-    Page<NotificationJpaEntity> findByRecipientIdOrderByIdDesc(long recipientId, Pageable pageable);
+    Page<NotificationJpaEntity> findByRecipientIdAndDeletedAtIsNullOrderByIdDesc(long recipientId, Pageable pageable);
 
-    long countByRecipientIdAndReadFalse(long recipientId);
+    long countByRecipientIdAndReadFalseAndDeletedAtIsNull(long recipientId);
 
     @Modifying
-    @Query("update NotificationJpaEntity n set n.read = true where n.recipientId = :recipientId and n.read = false")
+    @Query("update NotificationJpaEntity n set n.read = true "
+            + "where n.recipientId = :recipientId and n.read = false and n.deletedAt is null")
     int markAllRead(@Param("recipientId") long recipientId);
 }

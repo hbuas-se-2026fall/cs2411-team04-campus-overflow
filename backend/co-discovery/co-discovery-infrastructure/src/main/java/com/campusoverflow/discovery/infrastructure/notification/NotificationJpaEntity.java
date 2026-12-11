@@ -37,6 +37,9 @@ public class NotificationJpaEntity {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
+
     protected NotificationJpaEntity() {
     }
 
@@ -59,4 +62,6 @@ public class NotificationJpaEntity {
     public boolean isRead() { return read; }
     public void setRead(boolean read) { this.read = read; }
     public Instant getCreatedAt() { return createdAt; }
+    public Instant getDeletedAt() { return deletedAt; }
+    public void setDeletedAt(Instant deletedAt) { this.deletedAt = deletedAt; }
 }
