@@ -1,15 +1,27 @@
 # 代一鸣（qwerbnmv）的进度
 
 最后更新：2026-12-11
-当前任务：`#115` S5-06 管理页禁用违规账号（PB-40）— rebase 到 #126 合并后的 develop
-状态：代码 + 6 张截图 + 验证完成，PR #127 等 Approve
+当前任务：`#115` S5-06 管理页禁用违规账号（PB-40）— 按评审补前端组件测试
+状态：评审两点瑕疵已处理，PR #127 等 Approve
 卡在哪：无阻塞。
 下一步：
 - `#127`（#115）等 Approve 后合并
 - 之后 `#70` T5-11 可观测性面板
-- 当前测试基线：**全量 370 个**（`co-discovery-application` 80、`co-discovery-interfaces` 28、`co-discovery-domain` 63、`co-qa-application` **45**、`co-qa-domain` **61**、`co-qa-infrastructure` **4**、`co-reputation-application` 27、`co-reputation-domain` 15、`co-identity-application` **27**、`co-identity-domain` 17、`co-shared-kernel` 2、`ArchitectureTest` 1）
+- 当前测试基线：**后端全量 370 个**（`co-discovery-application` 80、`co-discovery-interfaces` 28、`co-discovery-domain` 63、`co-qa-application` **45**、`co-qa-domain` **61**、`co-qa-infrastructure` **4**、`co-reputation-application` 27、`co-reputation-domain` 15、`co-identity-application` **27**、`co-identity-domain` 17、`co-shared-kernel` 2、`ArchitectureTest` 1）；**前端 84 个**（`markdown` 29、`unreadStream` 15、`unreadCount` 12、`AdminPage` 18、`ConfirmDialog` 10）
 
 ## 已完成
+
+- **2026-12-11（评审瑕疵）**：`#115` 处理 PO 提的两点不阻塞瑕疵
+  - **`styles.css` 末尾缺换行**（成立，是我引入的）：`develop` 版末尾是 `0x0a`，我改成 `0x7d`（`}`）。补 `\r\n` 后 `git diff` 从「1 增 1 删 + `\ No newline at end of file`」变成干净的 1 增 1 删。全文 229 行都是 CRLF，无混用
+  - **`AdminPage.tsx` / `ConfirmDialog.tsx` 无测试覆盖**（成立）：原有 3 个测试文件全是纯逻辑，没有组件测试基础设施。新增 **28 个用例**，前端 **56 → 84**
+  - **先探明 jsdom 不支持 `<dialog>` 才动手**：实测 25.0.1 与 31.2.0 都一样，`showModal`/`close` 根本不存在（`HTMLDialogElement-impl.js` 整个文件体只有一行 `class HTMLDialogElementImpl extends HTMLElementImpl { }`）。所以先写 `src/test-setup.ts` 的桩，再写测试。**桩只模拟「`open` 属性跟着方法变」**，不假装模态——焦点陷阱 / `::backdrop` / Esc 分发补不出来，那类结论仍靠真实浏览器截图
+  - **环境按文件声明**（`// @vitest-environment jsdom`），默认仍是 node：原有 56 个纯逻辑用例不白白多付 jsdom 启动开销，也保留了「这个模块不该碰 DOM」的约束
+  - **`vitest.config.ts` 单独一个文件**，不塞进 `vite.config.ts`：后者的 `server.proxy` 只为开发期代理，测试不连网络，带上它只会让人误以为测试会打后端
+  - **`useAuth` 与 `api` 都 `vi.mock`**，但 `ApiError`/`describeError` 用 `importActual` 保留真实实现——否则错误文案的分支测不准
+  - **写了 4 个控制实验证明测试会红**：① `setActionError` 改回 `setListError`（还原第六节那个真实缺陷）→ 2 个用例红；② 删掉禁用成功后的 `load()` → 1 红；③ `switchTab` 删 `setPage(1)` → 1 红；④ `ConfirmDialog` 删两处 `disabled={busy}` → 1 红。每次都还原并 `git status` 确认
+  - **测试自己也暴露了一个我造的假状态**：第一版「auth 加载中」用例只设 `loading=true` 却留着 `me=ADMIN`，而真实 `AuthProvider` 里 `loading===true` 只出现在首屏（`me` 初值就是 null）。断言立刻失败，改成同时置 `me=null`——否则测的是个不可能出现的状态，结论没意义
+  - **新增依赖 2 个 devDependency**：`jsdom@^25.0.1`、`@testing-library/react@^16.3.3`（`package-lock.json` +934 行，jsdom 依赖树大）。不进 bundle
+  - **验证**：`tsc --noEmit` exit=0；`vitest run` **84 passed**；`vite build` exit=0（`index-CUDccxvE.js 202.63 kB │ gzip 65.84`，与改动前一致，说明测试代码没进产物）
 
 - **2026-12-11（评审后修正）**：`#116` T5-07 评论软删除按 PO 评审意见补两处
   - **P1 级联删除全表扫**（成立）：`qa_init` 建 `qa_comment` 时 `parent_id BIGINT NULL`（`V202609010200__qa_init.sql:58`）上没有任何索引，只有 `PRIMARY KEY (id)` 与 `KEY idx_comment_question (question_id)`。而级联软删走 Spring Data 派生查询 `CommentJpaRepository.findByParentId(long)`，`CommentService.delete` 每删一条评论调一次。**`V202609010201` 加的 `idx_comment_question_alive (question_id, deleted_at)` 覆盖不到**——联合索引最左前缀是 `question_id`，按 `parent_id` 等值查用不上。新建 `V202609010202__qa_comment_parent_index.sql`：`CREATE INDEX idx_comment_parent ON qa_comment (parent_id);`。两条索引服务两条不同路径，不能互相替代
