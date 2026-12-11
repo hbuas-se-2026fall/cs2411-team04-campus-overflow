@@ -78,7 +78,7 @@
     },
     {
       "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "description": "**接口延迟 P95**（只统计 2xx 响应，最近 5 分钟）。\n\nQ_S-01 要求详情页 P95 ≤ 300ms，所以绿色区间画到 0.3s。\n\n- 超过 0.3s：先看是哪个 uri 拖的——把查询改成 `sum by (uri) (rate(http_server_requests_seconds_bucket{status=~\"2..\"}[5m]))` 再包一层 `histogram_quantile`，就能按接口拆开。常见原因是缺索引（`EXPLAIN` 看一下）或 N+1 查询。\n- 曲线突然消失：说明没有 2xx 流量了，或 `http_server_requests_seconds_bucket` 序列不存在——后者意味着 `management.metrics.web.server.request.autotime.percentiles-histogram` 没开成 `true`，面板会一直是 No data。验证方法：浏览器打开 `/actuator/prometheus` 搜 `_bucket`。\n\n⚠️ 两个容易写错的地方：**必须 `sum by (le)` 聚合**（不聚合拿到的是单个 uri 的桶，算出来的不是全局 P95）；**必须过滤 `status=~\"2..\"`**（否则一次 404 就能把曲线拉歪）。",
+      "description": "**接口延迟 P95**（只统计 2xx 响应，最近 5 分钟）。\n\nQS-01 要求详情页 P95 ≤ 300ms，所以黄色阈值线画在 0.3s，红色阈值线画在 1s。\n\n**纵轴上限固定为 1.2s，不是自动缩放。** 实际 P95 只有十几毫秒时，自动缩放会把轴顶压到 150ms 左右，300ms 的黄线就被挤出画面，看图的人会误以为阈值是 150ms。固定上限后两条阈值线始终在图中可见。（图顶部那条绿色虚线是阈值配置的基线，不是阈值，它总是画在轴顶。）\n\n- 超过 0.3s：先看是哪个 uri 拖的——把查询改成 `sum by (uri) (rate(http_server_requests_seconds_bucket{status=~\"2..\"}[5m]))` 再包一层 `histogram_quantile`，就能按接口拆开。常见原因是缺索引（`EXPLAIN` 看一下）或 N+1 查询。\n- 曲线突然消失：说明没有 2xx 流量了，或 `http_server_requests_seconds_bucket` 序列不存在——后者意味着 `management.metrics.distribution.percentiles-histogram.http.server.requests` 没开成 `true`，面板会一直是 No data。验证方法：浏览器打开 `/actuator/prometheus` 搜 `_bucket`。\n\n⚠️ 三个容易写错的地方：**必须 `sum by (le)` 聚合**（不聚合拿到的是单个 uri 的桶，算出来的不是全局 P95）；**必须过滤 `status=~\"2..\"`**（否则一次 404 就能把曲线拉歪）；**开关必须写在 `management.metrics.distribution.percentiles-histogram` 下**——写成 `management.metrics.web.server.request.autotime.percentiles-histogram` 是 Spring Boot 3.4 已废弃的写法（元数据里 `level=error`），写了不生效，指标仍是 summary、不产生 `_bucket`。",
       "fieldConfig": {
         "defaults": {
           "color": { "mode": "palette-classic" },
@@ -103,6 +103,7 @@
           },
           "mappings": [],
           "min": 0,
+          "max": 1.2,
           "thresholds": {
             "mode": "absolute",
             "steps": [

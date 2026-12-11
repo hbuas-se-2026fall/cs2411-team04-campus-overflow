@@ -11,7 +11,7 @@
 | --- | --- | --- | --- |
 | 1 | `docker compose up` 后 3000 端口直接看到 6 个面板，不需要手工 import | 通过 | `docs/reports/grafana.png`；`GET /api/search` 返回 `uid=campus-overflow-health`，数据源 `GET /api/datasources` 返回 `uid=prometheus` 且 `default=true` |
 | 2 | 6 个面板查询正确、有数据、无 No data | 通过 | 逐面板核对见「三、面板逐项验证」，6 条 PromQL 全部返回序列 |
-| 3 | 阈值生效（积压 > 100 黄、> 500 红；死信 > 0 红；对账不一致 > 0 红） | 通过 | `docs/reports/grafana-threshold.png`：死信 `0 → 1` 时面板背景由绿变红；P95 黄线实测落在 300ms |
+| 3 | 阈值生效（积压 > 100 黄、> 500 红；死信 > 0 红；对账不一致 > 0 红） | 通过 | `docs/reports/grafana-threshold.png`：死信 `0 → 1` 时面板背景由绿变红；P95 面板纵轴固定 0–1.2s，300ms 黄线与 1s 红线均在图中可见 |
 | 4 | 每个面板有中文标题和 description | 通过 | `deploy/grafana/dashboards/campus-overflow.json` 内 6 个 `title` + 6 个 `description` 均为中文 |
 | 5 | `docker compose down` 再 `up` 后看板仍在 | 通过 | 卷 `grafana-data` 保留，dashboard 由 provisioning 每次启动重新扫描注册 |
 | 6 | 截图存 `docs/reports/grafana.png` | 通过 | 见「五、截图清单」 |
@@ -119,14 +119,31 @@ management:
 4. 截图：死信面板背景由绿色变红色，数字 `0 → 1`。见 `docs/reports/grafana-threshold.png`。
 5. 验证后 `DELETE FROM outbox_event WHERE event_id = 'threshold-verify-001'`，指标回到 0。
 
-### P95 阈值线位置核查
+### P95 纵轴固定为 0–1.2s（评审后修正）
 
-P95 面板阈值是 `green@null | yellow@0.3 | red@1`。首版截图里 P95 面板顶部有一条绿色虚线，位置看着像 150ms 而不是 300ms，为了排除「阈值写错」专门做了一次对照：
+**首版的问题是纵轴自动缩放。** P95 实际只有十几毫秒，Grafana 自动缩放把轴顶压到 150ms 左右，配置在 `yellow@0.3` 的黄色阈值线被挤出画面。结果就是：截图里 P95 面板顶部那条绿色虚线其实是 `green@null` 基线（它总是画在轴顶），看起来却像「阈值是 150ms」。答辩时老师看这张图会得到错误印象。
 
-- 建一个临时看板，只放 P95 面板，把坐标轴上限钉死到 `max: 0.35`，阈值保持仓库原样。
-- 截图确认黄虚线准确落在 **300ms** 刻度上（`docs/reports/grafana-threshold.png` 之外的一次性验证图，未提交）。
-- 结论：仓库阈值配置正确。首版截图里那条线是 `green@null` 基线在轴顶被截断，属 Grafana 对 `null` 阈值的正常渲染，不是配置错误。
-- 临时看板验证完即 `DELETE /api/dashboards/uid/co-threshold-probe2`，`GET /api/search?query=probe` 返回 0 条，仓库 JSON 未被改动。
+**修法**：在 `deploy/grafana/dashboards/campus-overflow.json` 的 P95 面板 `fieldConfig.defaults` 里加 `"max": 1.2`（`min` 原本就是 0）。这样 0–1.2s 是固定量程，250ms / 500ms / 750ms / 1s 刻度与两条阈值线始终可见，不受实际值大小影响。
+
+```json
+"mappings": [],
+"min": 0,
+"max": 1.2,
+"thresholds": {
+  "mode": "absolute",
+  "steps": [
+    { "color": "green", "value": null },
+    { "color": "yellow", "value": 0.3 },
+    { "color": "red", "value": 1 }
+  ]
+},
+```
+
+**为什么是 1.2 而不是别的值**：要同时装下 `yellow@0.3` 和 `red@1` 两条线，上限必须大于 1；取 1.2 让 1s 红线不贴轴顶，留出可读的余量。面板 description 里也写明了「纵轴上限固定为 1.2s，不是自动缩放」及原因，避免后来者把它改回自适应。
+
+**验证**：重截 `docs/reports/grafana.png`，图中 P95 面板 y 轴依次显示 0s / 250ms / 500ms / 750ms / 1s，300ms 黄虚线与 1s 红虚线均在画面内。
+
+> 之前做的那次临时看板对照（把轴上限钉死到 0.35 来确认黄线确实在 300ms）证明的是「阈值数值没写错」，但**没有解决主截图会误导人的问题**——那张图是临时看板，不在仓库里。这次是直接把修复做进仓库 JSON 并重截主图。
 
 ## 四、配置细节与踩坑
 
@@ -176,7 +193,7 @@ dashboard JSON 里每个面板都写死了 `{"type":"prometheus","uid":"promethe
 
 | 文件 | 内容 | 关键点 |
 | --- | --- | --- |
-| `docs/reports/grafana.png` | 6 面板全图（1680×650 @2x，457 KB） | 全部面板有数据、无 No data、中文标题与 description 正常、阈值虚线可见 |
+| `docs/reports/grafana.png` | 6 面板全图（1680×650 @2x，463 KB） | 全部面板有数据、无 No data、中文标题与 description 正常。**P95 面板纵轴固定 0–1.2s**，250ms/500ms/750ms/1s 刻度与 300ms 黄线、1s 红线同时可见 |
 | `docs/reports/grafana-threshold.png` | 阈值生效取证（1680×650 @1x，152 KB） | 死信面板背景红色、数字 `1`，与相邻绿色面板（对账不一致 = 0）形成对照 |
 
 ## 六、复现步骤
