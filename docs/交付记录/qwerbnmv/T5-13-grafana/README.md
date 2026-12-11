@@ -44,15 +44,40 @@ public void setMaxUriTags(int);
 
 只有 `maxUriTags`，**没有 `request` 字段**。真正提供 `percentilesHistogram` 的是 `MetricsProperties$Distribution.getPercentilesHistogram()`（`Map<String, Boolean>`）。`AutoTimeProperties` 只被 `RepositoryMetricsAutoConfiguration` 引用，Web 请求观测链路完全不读它。
 
-**(3) 三组对照实验（决定性证据）。**
+**(3) 同一 jar 的 A/B 对照实验（决定性证据）。**
+
+实验方法：把 `application.yml` 临时还原成卡面写法，`mvn -o package -DskipTests` 重新打包，确认 jar 内 `BOOT-INF/classes/application.yml` 确实是 `autotime.percentiles-histogram: true`，然后用**同一个 jar** 跑两次，只改启动参数。这样排除了「两次实验用的不是同一份代码」的可能。
 
 | 配置方式 | `# TYPE http_server_requests_seconds` | `_bucket` 行数 |
 | --- | --- | --- |
-| 卡面写法：`management.metrics.web.server.request.autotime.percentiles-histogram: true` | `summary` | **0** |
-| 启动参数：`-Dmanagement.metrics.distribution.percentiles-histogram.http.server.requests=true` | `histogram` | 有数据 |
-| **本 PR 写法：`management.metrics.distribution.percentiles-histogram.http.server.requests: true`** | **`histogram`** | **69** |
+| 卡面写法（写进 yml）：`management.metrics.web.server.request.autotime.percentiles-histogram: true` | `summary` | **0** |
+| 启动参数覆盖：`-Dmanagement.metrics.distribution.percentiles-histogram.http.server.requests=true` | `histogram` | **69** |
+| **本 PR 写法（写进 yml）：`management.metrics.distribution.percentiles-histogram.http.server.requests: true`** | **`histogram`** | **69** |
 
 第一行说明：按卡面原样配置，指标仍是 `summary` 类型，`http_server_requests_seconds_bucket` 序列根本不存在，`histogram_quantile` 无输入，**P95 面板永远 No data**。
+
+> **一个值得记下来的实验设计教训**：这个对照我一开始做错过。第一次「A 组」时我直接用已提交的 jar 加 `-D` 参数跑，结果拿到 `histogram` + 69 桶，看上去像是「卡面写法也能用」。实际原因是**那个 jar 里已经包含我改好的 `application.yml`**——yml 里的 `distribution.percentiles-histogram` 已经生效，`-D` 加不加都一样。实验组和对照组用的是同一个已被污染的 jar，结论自然无效。重新打包、把 jar 内配置也还原成卡面写法之后，才得到上表这个干净结果。教训：**验证配置项是否生效时，必须确认被测产物里没有别的来源把该配置打开**。
+
+**(4) 属性元数据核对（`spring-configuration-metadata.json` 原文）。**
+
+从 `spring-boot-actuator-autoconfigure-3.4.5.jar` 中解出 `META-INF/spring-configuration-metadata.json` 后按名查询：
+
+```
+management.metrics.web.server.request.autotime.percentiles-histogram
+  default     = false
+  deprecation = {"level":"error",
+                 "reason":"Should be configured globally via management.metrics.distribution.percentiles-histogram."}
+
+management.metrics.web.server.request.autotime.enabled
+  default     = true
+  deprecation = {"level":"error","reason":"Requests are timed automatically."}
+
+management.metrics.distribution.percentiles-histogram
+  default     = undefined
+  deprecation = null
+```
+
+卡面提醒「不要写 `autotime.enabled: true`，因为默认就是 true」这一条是对的（第二段印证了 `default = true`）。但卡面没注意到 `percentiles-histogram` 同样已经是 `level=error` 的废弃属性。
 
 ### 修正
 
