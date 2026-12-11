@@ -194,7 +194,7 @@ dashboard JSON 里每个面板都写死了 `{"type":"prometheus","uid":"promethe
 | 文件 | 内容 | 关键点 |
 | --- | --- | --- |
 | `docs/reports/grafana.png` | 6 面板全图（1680×650 @2x，463 KB） | 全部面板有数据、无 No data、中文标题与 description 正常。**P95 面板纵轴固定 0–1.2s**，250ms/500ms/750ms/1s 刻度与 300ms 黄线、1s 红线同时可见 |
-| `docs/reports/grafana-threshold.png` | 阈值生效取证（1680×650 @1x，152 KB） | 死信面板背景红色、数字 `1`，与相邻绿色面板（对账不一致 = 0）形成对照 |
+| `docs/reports/grafana-threshold.png` | 阈值生效取证（1680×650 @1x，154 KB） | 死信面板背景红色、数字 `1`，与相邻绿色面板（对账不一致 = 0）形成对照 |
 
 ## 六、复现步骤
 
