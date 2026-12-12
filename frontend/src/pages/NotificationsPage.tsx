@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, describeError } from '../api';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { notifyUnreadChanged } from '../unreadBus';
 import type { Notification } from '../types';
 
@@ -9,6 +10,8 @@ export function NotificationsPage() {
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<Notification | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const load = async () => {
     const p = await api.notifications();
@@ -61,6 +64,30 @@ export function NotificationsPage() {
     }
   };
 
+  /**
+   * 删除通知（软删除）。删除未读通知时后端会推 -1，这里只广播让 Header 重取绝对数；
+   * 删除已读通知不影响红点。确认由 ConfirmDialog 负责，避免原生 confirm 无法截图。
+   */
+  const remove = (n: Notification) => setPendingDelete(n);
+
+  const confirmRemove = async () => {
+    if (!pendingDelete) return;
+    setDeleting(true);
+    setError('');
+    setNotice('');
+    try {
+      await api.deleteNotification(pendingDelete.id);
+      notifyUnreadChanged();
+      setPendingDelete(null);
+      await load();
+      setNotice('已删除通知');
+    } catch (e) {
+      setError(describeError(e));
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   return (
     <div className="form-page">
       <h1>通知</h1>
@@ -79,10 +106,26 @@ export function NotificationsPage() {
                 {busyId === n.id ? '标记中…' : '标记已读'}
               </button>
             )}
+            <button className="link notification-delete" disabled={busyId === n.id || deleting} onClick={() => remove(n)}>
+              {busyId === n.id ? '处理中…' : '删除'}
+            </button>
           </li>
         ))}
-        {items.length === 0 && <li className="muted">暂时没有通知。</li>}
+        {items.length === 0 && (
+          <li className="muted">暂时没有通知。</li>
+        )}
       </ul>
+
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title="确认删除通知"
+        message={pendingDelete === null ? '' : `删除「${pendingDelete.title}」后不可见（软删除），确定吗？`}
+        confirmLabel="删除"
+        danger
+        busy={deleting}
+        onConfirm={() => { void confirmRemove(); }}
+        onDismiss={() => { if (!deleting) setPendingDelete(null); }}
+      />
     </div>
   );
 }
