@@ -67,7 +67,9 @@ input:disabled, textarea:disabled, select:disabled { background: var(--color-sur
 }
 .welcome .ghost:hover { background: color-mix(in srgb, var(--color-text-inverse) 14%, transparent); border-color: var(--color-text-inverse); }
 
-.layout { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: var(--space-6); align-items: start; }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: var(--space-6); align-items: start; min-width: 0; }
+.toolbar { min-width: 0; max-width: 100%; }
+.toolbar > * { min-width: 0; }
 aside {
   background: var(--color-surface); border: 1px solid var(--color-border);
   border-radius: var(--radius-lg); padding: var(--space-4) var(--space-5);
@@ -121,7 +123,7 @@ aside h3 { margin-top: 0; }
 .endorsed { color: var(--color-warning); font-size: var(--text-xs); margin-left: var(--space-2); }
 
 /* ---------- 登录 ---------- */
-.auth-page { min-height: calc(100vh - 64px); display: grid; place-items: center; padding: var(--space-6) var(--space-4); }
+.auth-page { min-height: calc(100vh - 64px); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: var(--space-6) var(--space-4); min-width: 0; }
 .auth-card {
   width: 100%; max-width: 400px; padding: var(--space-8);
   background: var(--color-surface); border: 1px solid var(--color-border);
@@ -183,11 +185,13 @@ aside h3 { margin-top: 0; }
   .qlist { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
 }
 @media (max-width: 480px) {
+  html, body { overflow-x: hidden; }
   .topbar { padding: var(--space-2) var(--space-3); gap: var(--space-2); flex-wrap: wrap; }
   .topbar .brand { font-size: var(--text-lg); }
   .topbar nav { order: 3; width: 100%; gap: var(--space-3); padding-bottom: 2px; }
   .topbar .role { display: none; }
-  main { padding: var(--space-3); }
+  main { padding: var(--space-3); min-width: 0; }
+  .layout, .layout > *, .qlist, .qlist li, .qmain { min-width: 0; }
   .qlist { grid-template-columns: 1fr; }
   .qlist li { grid-template-columns: 1fr; gap: var(--space-2); }
   .qlist .stats {
@@ -195,12 +199,20 @@ aside h3 { margin-top: 0; }
     border-right: 0; border-bottom: 1px solid var(--color-border);
     padding: 0 0 var(--space-2); text-align: left;
   }
-  .post { flex-direction: column; padding: var(--space-3); }
+  .toolbar { flex-direction: column; align-items: stretch; }
+  .toolbar input, .toolbar select, .toolbar .check, .toolbar .primary { width: 100%; min-width: 0; }
+  .toolbar .primary { text-align: center; }
+  .welcome { max-width: 100%; overflow: hidden; padding: var(--space-4); }
+  .welcome h1 { font-size: var(--text-xl); }
+  .welcome-actions { width: 100%; flex-direction: column; }
+  .welcome-actions .primary, .welcome-actions .ghost { text-align: center; }
+  .post { flex-direction: column; padding: var(--space-3); min-width: 0; }
   .votebox { flex-direction: row; justify-content: flex-start; }
   .votebox button { width: 30px; height: 30px; }
-  .welcome { padding: var(--space-4); }
-  .welcome h1 { font-size: var(--text-xl); }
-  .auth-card { padding: var(--space-6) var(--space-4); }
+  .auth-page { padding: var(--space-4) var(--space-3); min-width: 0; }
+  .auth-card { width: 100%; max-width: 100%; min-width: 0; padding: var(--space-6) var(--space-4); }
+  .auth-card input { min-width: 0; }
+  .tabs { flex-wrap: wrap; }
   .profile-card { padding: var(--space-4); }
   .profile-reputation { margin-left: 0; text-align: left; }
   .board { display: block; overflow-x: auto; white-space: nowrap; }
