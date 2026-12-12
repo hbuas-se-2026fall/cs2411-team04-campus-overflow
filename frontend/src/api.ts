@@ -129,6 +129,6 @@ export const api = {
   notifications: () => get<Page<Notification>>('/v1/notifications'),
   unreadCount: () => get<{ count: number }>('/v1/notifications/unread-count'),
   readOne: (id: number) => request<void>('POST', `/v1/notifications/${id}/read`, {}),
-  deleteNotification: (id: number) => request<void>('DELETE', /v1/notifications/ + ''),
+  deleteNotification: (id: number) => request<void>('DELETE', `/v1/notifications/${id}`),
   readAll: () => request<{ updated: number }>('POST', '/v1/notifications/read-all', {}),
 };
