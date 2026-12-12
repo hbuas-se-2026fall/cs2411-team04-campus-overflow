@@ -1,10 +1,19 @@
 # 谢守航（kl1h）的进度
 
-最后更新：2026-12-01
-当前任务：`#66` T4-07 搜索投影、`#67` T4-08 通知投影、`#77` T4-ENV 环境验证（均为 Sprint 4）
-状态：三张卡的 PR 均已提交，待 PO / 技术负责人评审
-卡在哪：无；`#93` 已按 PO 评审补上「回答删除减 answer_count」
-下一步：等评审合并；Issue 由 PR 合并自动关闭，不手动关
+最后更新：2026-12-11
+当前任务：`#120` S5-11 AnswerView 增加 canDelete、`#117` S5-08 通知软删除（均为 Sprint 5）
+状态：`#120` 已完成待评审；`#117` 进行中
+卡在哪：无
+下一步：`#120` 等评审合并；随后提交 `#117`
+
+## 2026-12-11
+
+- 完成 `#120`（S5-11）`AnswerView` 增加 `canDelete`：
+  - `QuestionQueryService.detail` 的回答映射从单表达式 lambda 改为块 lambda，先算 `accepted` / `byAuthor` 局部变量再构造，避免重复计算 `Objects.equals`。
+  - `canDelete` 不与 `canEdit` 复用：领域层 `Answer.softDelete` 多一条「已采纳回答作者本人不能删」（`QA-1012`），`canEdit` 没有这条；因此 `canDelete = canManage || (byAuthor && !accepted)`，课程管理者仍可删已采纳回答，与领域规则一致。
+- 新增测试 **6 个**（`QuestionQueryServiceTest`）：作者删自己未采纳回答、非作者不可删、课程管理者可删他人回答、**作者不可删已被采纳的自己的回答**（本卡核心）、课程管理者可删已采纳回答、匿名 `canDelete` 为假。
+- 前端 `types.ts` 的 `Answer` 接口加 `canDelete: boolean`。`#112`（S5-03 删除回答入口）尚未合并，仓库里暂无「用 canEdit 近似判断删除」的位置，待 `#112` 实现时直接读 `canDelete`。
+- 验证：`mvn -B -f backend/pom.xml test -pl co-qa/co-qa-application -am` → **BUILD SUCCESS**（application 51/51、domain 61/61，`QuestionQueryServiceTest` 16/16）；`npm run typecheck` 通过。未修改任何已有测试断言。
 
 ## 2026-12-01
 
