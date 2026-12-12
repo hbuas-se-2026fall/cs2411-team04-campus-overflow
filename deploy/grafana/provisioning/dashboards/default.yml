@@ -1,0 +1,21 @@
+# Grafana 仪表盘自动加载（provisioning）。
+# 容器启动时扫描 /var/lib/grafana/dashboards 下的 JSON 并注册，
+# 不需要手动 import —— 验收第 1 条要的就是「打开 3000 端口直接能看到」。
+apiVersion: 1
+
+providers:
+  - name: campus-overflow
+    orgId: 1
+    folder: ""
+    folderUid: ""
+    type: file
+    # false = 允许在 UI 里改（改完会被下一轮扫描覆盖回去）。
+    # 改成 true 就变成只读，改的时候会提示「Cannot save provisioned dashboard」。
+    # 这里选 false：答辩演示时可能要临时改查询，改坏了重启容器就恢复。
+    disableDeletion: false
+    # 每 10s 重扫一次目录，改了 JSON 不用重启容器（本地开发方便）。
+    updateIntervalSeconds: 10
+    allowUiUpdates: true
+    options:
+      path: /var/lib/grafana/dashboards
+      foldersFromFilesStructure: false

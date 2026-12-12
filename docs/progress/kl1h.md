@@ -1,12 +1,12 @@
 # 谢守航（kl1h）的进度
 
 最后更新：2026-12-12
-当前任务：`#120` S5-11 AnswerView 增加 canDelete（PR #129，待评审）、`#117` S5-08 通知软删除（PR #130，待评审）
-状态：均已完成，待评审合并
+当前任务：`#120` S5-11 AnswerView 增加 canDelete（已合并）、`#117` S5-08 通知软删除（PR #130，待评审）
+状态：`#120` 已合并；`#117` 已完成待评审
 卡在哪：无
-下一步：等评审；两张卡都由 PR 合并自动关闭
+下一步：`#117` 等评审合并
 
-## 2026-12-11
+## 2026-12-11（#117）
 
 - 完成 `#117`（S5-08）通知软删除全栈：
   - 迁移 `V202612110900__notification_soft_delete.sql`：`dis_notification` 加 `deleted_at`，并补 `(recipient_id, is_read, deleted_at)` 索引（贴合 countUnread 三列过滤，不回表判 is_read）。

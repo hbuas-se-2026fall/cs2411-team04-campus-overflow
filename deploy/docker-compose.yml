@@ -85,7 +85,14 @@ services:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
     depends_on: [prometheus]
     ports: ["3000:3000"]
-    volumes: ["grafana-data:/var/lib/grafana"]
+    volumes:
+      # 命名卷必须放第一条且不能删：它存 Grafana 自己的 SQLite（用户、设置、告警规则、admin 密码）。
+      # 换成下面两条绑定挂载会把它顶掉，每次 down 都丢配置。
+      - grafana-data:/var/lib/grafana
+      # 数据源与 dashboard 的自动加载配置（否则要手动在 UI 里点）。
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      # dashboard JSON 本体，provisioning 里指向的就是容器内这个路径。
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
 
 volumes:
   mysql-data:

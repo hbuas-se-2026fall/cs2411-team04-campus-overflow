@@ -18,7 +18,7 @@ export interface Comment { id: number; author: Author; parentId?: number; body: 
 
 export interface Answer {
   id: number; body: string; bodyHtml: string; author: Author; score: number; accepted: boolean;
-  endorsedBy?: Author; myVote: number; canEdit: boolean; createdAt: string; comments: Comment[];
+  endorsedBy?: Author; myVote: number; canEdit: boolean; canDelete: boolean; createdAt: string; comments: Comment[];
 }
 
 export interface QuestionDetail {

@@ -1,0 +1,345 @@
+{
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": { "type": "grafana", "uid": "-- Grafana --" },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "panels": [
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "**未投递的集成事件条数**（`outbox_event` 里 `published_at IS NULL AND attempts < max-attempts`）。\n\n正常应长期贴近 0——中继每 500ms 轮询一次，写入后很快就被投递掉。\n\n- 持续 > 100：中继跟不上写入，或者订阅者处理慢把整批卡住了（顺序投递，一个事件失败会停掉本批后续所有事件）。查 `docker logs co-backend` 里的 `事件投递失败`，再看 `co_outbox_failed_total` 的斜率。\n- 持续 > 500：下游大概率已经挂了（数据库锁、Redis 不可用），积压会一直涨到事件变成死信。\n\n⚠️ 本指标由 `OutboxRelay` 的 Gauge 每次抓取时现查一次数据库，DB 不可用时返回 `NaN`（曲线会断开），这本身就是信号。",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "custom": {
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "hideFrom": { "legend": false, "tooltip": false, "viz": false },
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "scaleDistribution": { "type": "linear" },
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": { "group": "A", "mode": "none" },
+            "thresholdsStyle": { "mode": "dashed" }
+          },
+          "mappings": [],
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 100 },
+              { "color": "red", "value": 500 }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "id": 1,
+      "options": {
+        "legend": { "calcs": ["lastNotNull", "max"], "displayMode": "table", "placement": "bottom", "showLegend": true },
+        "tooltip": { "mode": "single", "sort": "none" }
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "editorMode": "code",
+          "expr": "co_outbox_backlog",
+          "legendFormat": "积压事件数",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "发件箱积压",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "**接口延迟 P95**（只统计 2xx 响应，最近 5 分钟）。\n\nQS-01 要求详情页 P95 ≤ 300ms，所以黄色阈值线画在 0.3s，红色阈值线画在 1s。\n\n**纵轴上限固定为 1.2s，不是自动缩放。** 实际 P95 只有十几毫秒时，自动缩放会把轴顶压到 150ms 左右，300ms 的黄线就被挤出画面，看图的人会误以为阈值是 150ms。固定上限后两条阈值线始终在图中可见。（图顶部那条绿色虚线是阈值配置的基线，不是阈值，它总是画在轴顶。）\n\n- 超过 0.3s：先看是哪个 uri 拖的——把查询改成 `sum by (uri) (rate(http_server_requests_seconds_bucket{status=~\"2..\"}[5m]))` 再包一层 `histogram_quantile`，就能按接口拆开。常见原因是缺索引（`EXPLAIN` 看一下）或 N+1 查询。\n- 曲线突然消失：说明没有 2xx 流量了，或 `http_server_requests_seconds_bucket` 序列不存在——后者意味着 `management.metrics.distribution.percentiles-histogram.http.server.requests` 没开成 `true`，面板会一直是 No data。验证方法：浏览器打开 `/actuator/prometheus` 搜 `_bucket`。\n\n⚠️ 三个容易写错的地方：**必须 `sum by (le)` 聚合**（不聚合拿到的是单个 uri 的桶，算出来的不是全局 P95）；**必须过滤 `status=~\"2..\"`**（否则一次 404 就能把曲线拉歪）；**开关必须写在 `management.metrics.distribution.percentiles-histogram` 下**——写成 `management.metrics.web.server.request.autotime.percentiles-histogram` 是 Spring Boot 3.4 已废弃的写法（元数据里 `level=error`），写了不生效，指标仍是 summary、不产生 `_bucket`。",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "custom": {
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "hideFrom": { "legend": false, "tooltip": false, "viz": false },
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "scaleDistribution": { "type": "linear" },
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": { "group": "A", "mode": "none" },
+            "thresholdsStyle": { "mode": "dashed" }
+          },
+          "mappings": [],
+          "min": 0,
+          "max": 1.2,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 0.3 },
+              { "color": "red", "value": 1 }
+            ]
+          },
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "id": 6,
+      "options": {
+        "legend": { "calcs": ["lastNotNull", "max"], "displayMode": "table", "placement": "bottom", "showLegend": true },
+        "tooltip": { "mode": "single", "sort": "none" }
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "editorMode": "code",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{status=~\"2..\"}[5m])))",
+          "legendFormat": "P95",
+          "range": true,
+          "refId": "A"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "editorMode": "code",
+          "expr": "histogram_quantile(0.5, sum by (le) (rate(http_server_requests_seconds_bucket{status=~\"2..\"}[5m])))",
+          "legendFormat": "P50",
+          "range": true,
+          "refId": "B"
+        }
+      ],
+      "title": "接口延迟 P95",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "**事件投递速率**（每秒，5 分钟滑动窗口）。\n\n与「事件失败速率」对照着看：\n\n- 两条曲线大致相等 → 中继在工作，但每个事件都在失败。这是最危险的状态，因为重试会指数退避，`attempts` 涨到 10 就变成死信。查 `co_outbox_failed_total` 对应时间点的 `docker logs co-backend`。\n- 发布速率归零而积压在涨 → 中继线程卡住了（`@Scheduled` 线程池被占满，或数据库连接池耗尽）。\n- 发布速率远高于平时的基线 → 有人在批量灌数据，或者某个操作在循环里发事件。",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "custom": {
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "hideFrom": { "legend": false, "tooltip": false, "viz": false },
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "scaleDistribution": { "type": "linear" },
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": { "group": "A", "mode": "none" },
+            "thresholdsStyle": { "mode": "off" }
+          },
+          "mappings": [],
+          "min": 0,
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }] },
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 8 },
+      "id": 3,
+      "options": {
+        "legend": { "calcs": ["lastNotNull", "max"], "displayMode": "table", "placement": "bottom", "showLegend": true },
+        "tooltip": { "mode": "single", "sort": "none" }
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "editorMode": "code",
+          "expr": "rate(co_outbox_published_total[5m])",
+          "legendFormat": "投递成功 {{instance}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "事件发布速率",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "**事件投递失败速率**（每秒，5 分钟滑动窗口）。\n\n理想状态是**恒为 0**（曲线贴着底）。任何非零都值得看一眼。\n\n- 偶发一两个尖峰：通常是订阅者暂时性故障（Redis 抖动、唯一键冲突），重试会自愈。\n- 持续非零：订阅者代码有问题（反序列化失败、`Class.forName` 找不到事件类），不会自愈，只会把 `attempts` 一路推到上限变成死信。\n- 配合「死信数量」面板：失败速率先涨，死信数量滞后约 `max-attempts` 次重试后才涨。看到死信再查就晚了，这个面板是**提前量**。\n\n排查入口：`docker logs co-backend | Select-String \"事件投递失败\"`，日志里有 `id / type / attempts / 错误信息`。",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "custom": {
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "hideFrom": { "legend": false, "tooltip": false, "viz": false },
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "scaleDistribution": { "type": "linear" },
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": { "group": "A", "mode": "none" },
+            "thresholdsStyle": { "mode": "off" }
+          },
+          "mappings": [],
+          "min": 0,
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }] },
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 8 },
+      "id": 4,
+      "options": {
+        "legend": { "calcs": ["lastNotNull", "max"], "displayMode": "table", "placement": "bottom", "showLegend": true },
+        "tooltip": { "mode": "single", "sort": "none" }
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "editorMode": "code",
+          "expr": "rate(co_outbox_failed_total[5m])",
+          "legendFormat": "投递失败 {{instance}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "事件失败速率",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "**死信事件条数**（`attempts >= max-attempts`，默认 10 次）。\n\n**只要 > 0 就变红——这是需要人工介入的状态，不会自愈。**\n\n死信意味着某个事件已经重试了 10 次仍然失败。中继会跳过它（`attempts < maxAttempts` 的条件把它排除），所以它不会拖垮整条链路，但那条业务链就断在那里了：比如「回答被采纳」的通知事件成了死信，用户永远收不到通知。\n\n处理办法：`SELECT id, event_type, last_error FROM outbox_event WHERE attempts >= 10 AND published_at IS NULL`，修好根因后把对应行的 `attempts` 清零，中继下一轮就会重新认领它。\n\n> 死信**不会自动清理**：`OutboxRelay.cleanup()` 只删 `published_at IS NOT NULL` 的行，死信 `published_at` 是 NULL，会一直留着等人工处理。",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "red", "value": 1 }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 8, "w": 4, "x": 16, "y": 8 },
+      "id": 2,
+      "options": {
+        "colorMode": "background",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "editorMode": "code",
+          "expr": "co_outbox_dead_letters",
+          "legendFormat": "死信",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "死信数量",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "**声誉对账不一致的账户数**（FF-8）。\n\n`ReputationJobs` 定时跑一遍对账：把账本（`reputation_ledger`）累加出来的分数，和 `user.reputation` 上存的值逐账户比对。**理论上应恒为 0**——它是「账本即真相」这条不变量的运行时守卫。\n\n- **> 0 就变红**。非零说明有代码绕过账本直接改了 `user.reputation`，或者某次事务只写了一半。\n- 看到非零时的排查顺序：先看该账户最近的 `reputation_ledger` 记录有没有缺行，再看是不是有直接 `UPDATE user SET reputation = ...` 的代码（`git grep` 一下）。\n- 这个面板是**架构约束的可观测化**——`ArchitectureTest` 的 FF-8 只能在编译期查「有没有绕过账本的调用」，查不了运行期数据是否已经不一致。\n\n定时任务每轮都会把不一致的明细打到日志里（`声誉对账发现 N 处不一致`），带账户 ID 与两个值。",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "red", "value": 1 }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 8, "w": 4, "x": 20, "y": 8 },
+      "id": 5,
+      "options": {
+        "colorMode": "background",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "editorMode": "code",
+          "expr": "co_reputation_mismatches",
+          "legendFormat": "不一致账户",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "声誉对账不一致",
+      "type": "stat"
+    }
+  ],
+  "preload": false,
+  "refresh": "10s",
+  "schemaVersion": 39,
+  "tags": ["campus-overflow", "outbox", "reputation"],
+  "templating": { "list": [] },
+  "time": { "from": "now-30m", "to": "now" },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "CampusOverflow 运行健康",
+  "uid": "campus-overflow-health",
+  "version": 1,
+  "weekStart": ""
+}
