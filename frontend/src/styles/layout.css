@@ -1,4 +1,4 @@
-/* #121 页面级布局：只放布局、新组件与响应式，组件细节在 components.css。 */
+/* PR4 页面级布局：只放布局与响应式，组件细节在 components.css。 */
 
 html { -webkit-text-size-adjust: 100%; }
 body {
