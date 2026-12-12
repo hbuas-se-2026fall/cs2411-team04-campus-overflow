@@ -135,6 +135,7 @@ function Header() {
         <Link to="/">问题</Link>
         <Link to="/courses">课程</Link>
         <Link to="/leaderboard">排行榜</Link>
+        <Link to="/ask">提问</Link>
         {me && <Link to="/notifications">通知{unread > 0 && <span className="badge">{unread}</span>}</Link>}
         {me && <Link to="/profile">我的</Link>}
         {me?.role === 'ADMIN' && <Link to="/admin">管理</Link>}

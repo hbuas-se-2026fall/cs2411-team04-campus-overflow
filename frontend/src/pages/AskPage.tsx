@@ -28,7 +28,7 @@ export function AskPage() {
   };
 
   return (
-    <div className="form-page">
+    <div className="form-page ask-page">
       <h1>提出一个问题</h1>
       <label>标题（10–150 字，尽量具体）
         <input value={title} onChange={(e) => setTitle(e.target.value)} />
