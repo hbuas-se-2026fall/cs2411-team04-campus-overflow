@@ -176,11 +176,16 @@ export function QuestionDetailPage() {
   return (
     <div className="layout">
       <article ref={bodyRef}>
-        <h1>{q.title}</h1>
-        <p className="muted">
-          {q.author.displayName} · {new Date(q.createdAt).toLocaleString('zh-CN')} · {q.viewCount} 次浏览
-          {q.course && <> · 课程 {q.course.name}</>}
-        </p>
+        <nav className="breadcrumbs" aria-label="面包屑">
+          <Link to="/">首页</Link> / <Link to="/">问题</Link> / <span>{q.title.slice(0, 20)}{q.title.length > 20 ? '…' : ''}</span>
+        </nav>
+        <div className="question-head">
+          <h1>{q.title}</h1>
+          <p className="muted meta">
+            {q.author.displayName} · {new Date(q.createdAt).toLocaleString('zh-CN')} · {q.viewCount} 次浏览
+            {q.course && <> · 课程 {q.course.name}</>}
+          </p>
+        </div>
 
         <div className="post">
           <div className="votebox">
@@ -249,7 +254,7 @@ export function QuestionDetailPage() {
 
         <h2>{q.answerCount} 个回答</h2>
         {q.answers.map((a) => (
-          <div className={`post ${q.acceptedAnswerId === a.id ? 'is-accepted' : ''}`} key={a.id} id={`answer-${a.id}`}>
+          <div className={`post ${q.acceptedAnswerId === a.id ? 'is-accepted' : ''} ${a.endorsedBy ? 'is-endorsed' : ''}`} key={a.id} id={`answer-${a.id}`}>
             <div className="votebox">
               <button disabled={!me} onClick={() => act(() => api.vote('ANSWER', a.id, a.myVote === 1 ? 0 : 1))}>▲</button>
               <b>{a.score}</b>
@@ -257,6 +262,8 @@ export function QuestionDetailPage() {
               {q.acceptedAnswerId === a.id && <span className="check-mark" title="已采纳">✔</span>}
             </div>
             <div className="body">
+              {q.acceptedAnswerId === a.id && <span className="badge-accepted">已采纳</span>}
+              {a.endorsedBy && <span className="badge-endorsed">教师认证</span>}
               {editingAnswerId === a.id ? (
                 <div className="edit-form">
                   <div className="md-split">

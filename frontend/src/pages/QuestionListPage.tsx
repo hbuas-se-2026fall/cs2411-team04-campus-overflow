@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { api, describeError } from '../api';
 import { useAuth } from '../auth';
 import { ErrorState } from '../components/ErrorState';
+import { EmptyState } from '../components/EmptyState';
 import { SkeletonList } from '../components/Skeleton';
 import type { Page, QuestionSummary, SearchResult } from '../types';
 
@@ -142,7 +143,20 @@ export function QuestionListPage() {
   const showSkeleton = loading && data === null;
 
   return (
-    <div className="layout">
+    <>
+      {!me && (
+        <section className="welcome">
+          <div>
+            <h1>CampusOverflow</h1>
+            <p>把课程里的问题讲清楚：提问、回答、投票，找到一起学习的同学。</p>
+          </div>
+          <div className="welcome-actions">
+            <Link className="primary" to="/ask">我要提问</Link>
+            <Link className="ghost" to="/courses">浏览课程</Link>
+          </div>
+        </section>
+      )}
+      <div className="layout">
       <section>
         <div className="toolbar">
           <input placeholder="搜索问题（支持中文全文检索）" value={keyword}
@@ -209,7 +223,12 @@ export function QuestionListPage() {
             </ul>
 
             {data && data.items.length === 0 && (
-              <p className="muted">没有匹配的问题，换个关键词试试。</p>
+              <EmptyState
+                icon="🔍"
+                title="没有匹配的问题"
+                hint="换个关键词，或清除筛选后再试。"
+                action={<button onClick={() => changeFilter(() => { setKeyword(''); setActiveTag(undefined); setUnanswered(false); setBounty(false); })}>清除筛选</button>}
+              />
             )}
 
             {data && data.total > 0 && (
@@ -226,7 +245,10 @@ export function QuestionListPage() {
       </section>
 
       <aside>
-        <h3>热门标签</h3>
+        <div className="side-title">
+          <h3>热门标签</h3>
+          <small>本周热门</small>
+        </div>
         <div className="tagrow">
           {tags.map((t) => (
             <button key={t.name} className="tag" onClick={() => changeFilter(() => setActiveTag(t.name))}>
@@ -235,6 +257,7 @@ export function QuestionListPage() {
           ))}
         </div>
       </aside>
-    </div>
+      </div>
+    </>
   );
 }

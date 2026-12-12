@@ -1,0 +1,56 @@
+:root {
+  /* ---------- 颜色 · 品牌（5） ---------- */
+  --color-brand: #1f6feb;
+  --color-brand-hover: #1a5fd0;
+  --color-brand-active: #1750b0;
+  --color-brand-subtle: #eef4fd;
+  --color-brand-text: #275db5;
+
+  /* ---------- 颜色 · 语义（6） ---------- */
+  --color-success: #2da44e;
+  --color-success-subtle: #e8f5ec;
+  --color-danger: #cf222e;
+  --color-danger-subtle: #fdecee;
+  --color-warning: #bf8700;
+  --color-warning-subtle: #fff8e5;
+
+  /* ---------- 颜色 · 中性（8） ---------- */
+  --color-bg: #f7f8fa;
+  --color-surface: #ffffff;
+  --color-surface-alt: #f6f8fa;
+  --color-border: #e5e7eb;
+  --color-border-strong: #d0d7de;
+  --color-text: #1f2328;
+  --color-text-muted: #6b7280;
+  --color-text-inverse: #ffffff;
+
+  /* ---------- 间距（4 的倍数，6） ---------- */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  /* ---------- 圆角（4） ---------- */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-full: 999px;
+
+  /* ---------- 字号（6） ---------- */
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 15px;
+  --text-lg: 17px;
+  --text-xl: 20px;
+  --text-2xl: 24px;
+
+  /* ---------- 阴影（2） ---------- */
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, .06), 0 1px 3px rgba(15, 23, 42, .08);
+  --shadow-md: 0 8px 24px rgba(15, 23, 42, .10);
+
+  /* ---------- 动效（2） ---------- */
+  --transition-fast: 120ms ease;
+  --transition-base: 180ms ease;
+}
