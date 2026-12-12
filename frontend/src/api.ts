@@ -80,6 +80,7 @@ export const api = {
   editAnswer: (id: number, body: string) =>
     request<void>('PUT', `/v1/answers/${id}`, { body }),
   deleteAnswer: (id: number) => request<void>('DELETE', `/v1/answers/${id}`),
+  deleteComment: (id: number) => request<void>('DELETE', `/v1/comments/${id}`),
   accept: (questionId: number, answerId: number) =>
     request<void>('PUT', `/v1/questions/${questionId}/accepted-answer`, { answerId }),
   endorse: (answerId: number) => request<void>('POST', `/v1/answers/${answerId}/endorsement`, {}),
