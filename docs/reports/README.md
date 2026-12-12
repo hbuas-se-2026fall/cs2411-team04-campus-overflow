@@ -10,7 +10,12 @@
 | [`docker-baseline.md`](docker-baseline.md) | Docker 环境版本基线、四个容器自检 | `#76`（T4-ENV） |
 | [`load-test.md`](load-test.md) | 问题列表接口压测 | `#65`（PR #104），脚本见 `http/load-test.ps1` |
 
-> `#70` Grafana 看板的两张截图按团队惯例与交付记录放在同一目录：`docs/交付记录/qwerbnmv/T5-13-grafana/01-dashboard.png`、`02-threshold.png`。本目录只放报告正文与历史截图集。
+> 本目录只放报告正文。所有证据图按团队惯例放在 `docs/交付记录/<成员>/<卡号>/` 下，与交付记录 README 同目录、用 `01-`、`02-` 前缀命名：
+>
+> - `#76`（T4-ENV Docker 环境基线）的三张 → `docs/交付记录/qwerbnmv/T4-ENV-docker-env/01-docker-version.png`、`02-hello-world.png`、`03-compose-ps.png`
+> - `#70`（T5-13 Grafana 看板）的两张 → `docs/交付记录/qwerbnmv/T5-13-grafana/01-dashboard.png`、`02-threshold.png`
+>
+> 报告正文里仍用相对路径引用这些图（如 `docker-baseline.md` 里的 `../交付记录/qwerbnmv/T4-ENV-docker-env/…`），点开就能看。
 
 ## 一页结论
 
