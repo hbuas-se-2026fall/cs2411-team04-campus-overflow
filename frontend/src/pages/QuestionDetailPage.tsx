@@ -5,6 +5,8 @@ import { useAuth } from '../auth';
 import { ErrorState } from '../components/ErrorState';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Skeleton } from '../components/Skeleton';
+import { EmptyState } from '../components/EmptyState';
+import { EmptyState } from '../components/EmptyState';
 import type { Comment, QuestionDetail } from '../types';
 
 /**
@@ -82,7 +84,7 @@ export function QuestionDetailPage() {
 
   if (!q) {
     if (error) return <ErrorState message={error} onRetry={retry} />;
-    if (!loading && !error) return <p className="muted">没有找到这个问题。</p>;
+    if (!loading && !error) return <EmptyState icon="❓" title="没有找到这个问题" hint="它可能已被删除，或者链接有误。" action={<Link className="primary" to="/">返回首页</Link>} />;
     return (
       <div className="skeleton-page">
         <Skeleton lines={1} />
@@ -326,7 +328,7 @@ export function QuestionDetailPage() {
         <h3>相关问题</h3>
         <ul className="plain">
           {related.map((r) => <li key={r.id}><Link to={`/questions/${r.id}`}>{r.title}</Link></li>)}
-          {related.length === 0 && <li className="muted">暂无</li>}
+          {related.length === 0 && <li><EmptyState icon="🔗" title="暂无相关问题" hint="换个标签或搜索关键词试试。" action={<Link className="primary" to="/ask">去提问</Link>} /></li>}
         </ul>
       </aside>
 
