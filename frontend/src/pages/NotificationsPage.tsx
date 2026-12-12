@@ -10,8 +10,13 @@ export function NotificationsPage() {
   const [error, setError] = useState('');
   const [busyId, setBusyId] = useState<number | null>(null);
 
-  const load = () => api.notifications().then((p) => setItems(p.items)).catch(() => undefined);
-  useEffect(() => { load(); }, []);
+  const load = async () => {
+    const p = await api.notifications();
+    setItems(p.items);
+  };
+  useEffect(() => {
+    load().catch((e) => setError(describeError(e)));
+  }, []);
 
   /**
    * 标记已读后做三件事，缺一不可：
@@ -23,15 +28,17 @@ export function NotificationsPage() {
    *
    * <p>顶栏拉的是绝对数而不是本地减一，所以即使 SSE 的增量同时到达也不会重复扣减。
    */
-  const markAllRead = () => {
+  const markAllRead = async () => {
     setNotice('');
-    api.readAll()
-      .then(({ updated }) => {
-        setNotice(updated > 0 ? `已标记 ${updated} 条为已读` : '没有未读通知');
-        notifyUnreadChanged();
-        return load();
-      })
-      .catch(() => setNotice('操作失败，请稍后重试'));
+    setError('');
+    try {
+      const { updated } = await api.readAll();
+      notifyUnreadChanged();
+      await load();
+      setNotice(updated > 0 ? `已标记 ${updated} 条为已读` : '没有未读通知');
+    } catch (e) {
+      setError(describeError(e));
+    }
   };
 
   /**
@@ -65,7 +72,7 @@ export function NotificationsPage() {
       <ul className="plain">
         {items.map((n) => (
           <li key={n.id} className={n.read ? 'muted' : ''}>
-            <Link to={n.link.replace(/^\//, '/')}>{n.title}</Link>
+            <Link to={n.link}>{n.title}</Link>
             <span className="muted"> · {new Date(n.createdAt).toLocaleString('zh-CN')}</span>
             {!n.read && (
               <button className="link notification-read" disabled={busyId === n.id} onClick={() => markRead(n.id)}>
