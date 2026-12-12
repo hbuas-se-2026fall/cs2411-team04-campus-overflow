@@ -11,6 +11,9 @@
 | `03-login.png` | 登录页：居中卡片 + Logo 占位 + 底部切换 |
 | `04-leaderboard.png` | 排行榜：前三名金银铜徽章 + 斑马纹 |
 | `05-reputation.png` | 声誉页：个人卡片 + 大数字 + 徽章区 |
+| `06-home-mobile.png` | 首页窄屏：281px 视口，单列布局，无横向溢出 |
+| `07-detail-mobile.png` | 详情页窄屏：面包屑/卡片单列，代码块内部横向滚动 |
+| `08-login-mobile.png` | 登录页窄屏：卡片宽度自适应 |
 
 ## 实现说明
 
@@ -31,4 +34,5 @@ npm test          88 passed
 git grep 'hex' frontend/src/*.css frontend/src/styles/*.css 除 tokens.css 外无命中
 ```
 
-> 移动端 375×667 的截图未在本轮生成，响应式规则已在 `layout.css` 的 `max-width: 480px` 中实现。
+> 移动端截图在 Chrome 设备模拟下生成，实际 CSS 视口为 **281×501**（比 375×667 更窄），
+> 三个页面均未出现页面级横向滚动；详情页代码块保留自身的横向滚动以显示长代码。
