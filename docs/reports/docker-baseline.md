@@ -37,11 +37,13 @@
 
 ### 截图证据
 
+截图按团队惯例随交付记录存放，见 `docs/交付记录/qwerbnmv/T4-ENV-docker-env/`：
+
 | 检查项 | 截图 |
 | --- | --- |
-| Docker 版本 + 引擎运行状态 | ![](screenshots/01-docker-version.png) |
-| `docker run --rm hello-world` 成功 | ![](screenshots/02-hello-world.png) |
-| `docker compose ps` 三个容器 healthy | ![](screenshots/03-compose-ps.png) |
+| Docker 版本 + 引擎运行状态 | ![](../交付记录/qwerbnmv/T4-ENV-docker-env/01-docker-version.png) |
+| `docker run --rm hello-world` 成功 | ![](../交付记录/qwerbnmv/T4-ENV-docker-env/02-hello-world.png) |
+| `docker compose ps` 三个容器 healthy | ![](../交付记录/qwerbnmv/T4-ENV-docker-env/03-compose-ps.png) |
 
 ### 一个必须记住的环境事实：磁盘镜像默认占 C 盘
 
