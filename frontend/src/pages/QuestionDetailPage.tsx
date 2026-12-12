@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, describeError } from '../api';
 import { useAuth } from '../auth';
 import { ErrorState } from '../components/ErrorState';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Skeleton } from '../components/Skeleton';
 import type { QuestionDetail } from '../types';
 
@@ -32,6 +33,8 @@ export function QuestionDetailPage() {
   const [editError, setEditError] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [pendingDelete, setPendingDelete] = useState<{ kind: 'question' | 'answer'; id: number } | null>(null);
+  const [deleting, setDeleting] = useState(false);
   // 递增即重跑加载 effect，「重试」按钮靠它重新发请求
   const [reloadKey, setReloadKey] = useState(0);
   const bodyRef = useRef<HTMLElement | null>(null);
@@ -149,6 +152,28 @@ export function QuestionDetailPage() {
     }
   };
 
+  /** 删除问题/回答统一走 ConfirmDialog；危险操作由调用方确认后再执行。 */
+  const confirmDelete = async () => {
+    if (!pendingDelete) return;
+    setDeleting(true);
+    setError('');
+    try {
+      if (pendingDelete.kind === 'question') {
+        await api.deleteQuestion(pendingDelete.id);
+        setPendingDelete(null);
+        navigate('/');
+        return;
+      }
+      await api.deleteAnswer(pendingDelete.id);
+      setPendingDelete(null);
+      await load();
+    } catch (e) {
+      setError(describeError(e));
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   return (
     <div className="layout">
       <article ref={bodyRef}>
@@ -215,10 +240,8 @@ export function QuestionDetailPage() {
               <button className="link" onClick={startEditQuestion}>编辑问题</button>
             )}
             {q.permissions.canDelete && !editingQuestion && (
-              <button className="link" onClick={() => {
-                if (!confirm('删除后内容不可见（软删除），确定吗？')) return;
-                api.deleteQuestion(q.id).then(() => navigate('/')).catch((e) => setError(e.message));
-              }}>删除问题
+              <button className="link" onClick={() => setPendingDelete({ kind: 'question', id: q.id })}>
+                删除问题
               </button>
             )}
           </div>
@@ -272,6 +295,11 @@ export function QuestionDetailPage() {
                 {a.canEdit && editingAnswerId !== a.id && (
                   <button className="link" onClick={() => startEditAnswer(a.id, a.body)}>编辑回答</button>
                 )}
+                {a.canDelete && editingAnswerId !== a.id && (
+                  <button className="link" onClick={() => setPendingDelete({ kind: 'answer', id: a.id })}>
+                    删除回答
+                  </button>
+                )}
               </div>
               <CommentList comments={a.comments} targetType="ANSWER" targetId={a.id} onDone={load} canComment={!!me} />
             </div>
@@ -300,6 +328,19 @@ export function QuestionDetailPage() {
           {related.length === 0 && <li className="muted">暂无</li>}
         </ul>
       </aside>
+
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title={pendingDelete?.kind === 'question' ? '确认删除问题' : '确认删除回答'}
+        message={pendingDelete?.kind === 'question'
+          ? '删除后问题内容不可见（软删除），确定吗？'
+          : '删除后回答内容不可见（软删除），确定吗？'}
+        confirmLabel="删除"
+        danger
+        busy={deleting}
+        onConfirm={() => { void confirmDelete(); }}
+        onDismiss={() => { if (!deleting) setPendingDelete(null); }}
+      />
     </div>
   );
 }
