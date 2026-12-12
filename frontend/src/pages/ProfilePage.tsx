@@ -35,7 +35,7 @@ export function ProfilePage() {
   if (loading) return <p className="muted">加载中…</p>;
   if (!me) {
     return (
-      <div className="form-page">
+      <div className="form-page profile-page">
         <h1>请先登录</h1>
         <p><Link to="/login">去登录</Link></p>
       </div>
@@ -63,7 +63,7 @@ export function ProfilePage() {
   };
 
   return (
-    <div className="form-page">
+    <div className="form-page profile-page">
       <h1>我的资料</h1>
 
       <table className="board">

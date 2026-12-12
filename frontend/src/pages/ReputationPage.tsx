@@ -84,13 +84,17 @@ export function ReputationPage() {
     <div className="form-page">
       <p className="muted"><Link to="/leaderboard">← 返回排行榜</Link></p>
 
-      <h1>
-        {profile.displayName}
-        <span className="muted"> 的声誉</span>
-      </h1>
-      <p>
-        声誉值 <b>{profile.reputation}</b>
-      </p>
+      <div className="profile-card">
+        <div className="profile-avatar" aria-hidden="true">{profile.displayName.slice(0, 1)}</div>
+        <div>
+          <h1>{profile.displayName}</h1>
+          <p className="muted">校园声誉档案 · {profile.badges.length} 枚徽章</p>
+        </div>
+        <div className="profile-reputation">
+          <b>{profile.reputation}</b>
+          <span>声誉值</span>
+        </div>
+      </div>
 
       {pointsVisible ? (
         <table className="board">

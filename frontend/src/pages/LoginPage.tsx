@@ -27,8 +27,12 @@ export function LoginPage() {
   };
 
   return (
-    <div className="form-page narrow">
-      <div className="tabs">
+    <div className="auth-page">
+      <div className="auth-card">
+        <div className="auth-logo" aria-hidden="true">CO</div>
+        <h1>{mode === 'login' ? '欢迎回来' : '加入 CampusOverflow'}</h1>
+        <p className="auth-sub">用校园账号登录，和同学一起把问题讲清楚。</p>
+        <div className="tabs">
         <button className={mode === 'login' ? 'active' : ''} onClick={() => setMode('login')}>登录</button>
         <button className={mode === 'register' ? 'active' : ''} onClick={() => setMode('register')}>注册</button>
       </div>
@@ -44,6 +48,13 @@ export function LoginPage() {
       )}
       {error && <p className="error">{error}</p>}
       <button className="primary" onClick={submit}>{mode === 'login' ? '登录' : '注册并登录'}</button>
+      <p className="auth-switch">
+        {mode === 'login' ? '还没有账号？' : '已经有账号？'}
+        <button className="link" onClick={() => setMode(mode === 'login' ? 'register' : 'login')}>
+          {mode === 'login' ? '注册' : '登录'}
+        </button>
+      </p>
+      </div>
     </div>
   );
 }
