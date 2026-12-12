@@ -231,3 +231,4 @@ button.danger {
   background: var(--danger); color: #fff; border-color: var(--danger); padding: 8px 14px; border-radius: 6px;
 }
 button.danger:hover { border-color: var(--danger); filter: brightness(1.08); }
+.comment-delete { margin-left: 8px; }
