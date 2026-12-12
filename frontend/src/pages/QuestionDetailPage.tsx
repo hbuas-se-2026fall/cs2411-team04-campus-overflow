@@ -5,7 +5,7 @@ import { useAuth } from '../auth';
 import { ErrorState } from '../components/ErrorState';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Skeleton } from '../components/Skeleton';
-import type { QuestionDetail } from '../types';
+import type { Comment, QuestionDetail } from '../types';
 
 /**
  * Markdown 预览按需加载。
@@ -152,7 +152,6 @@ export function QuestionDetailPage() {
     }
   };
 
-  /** 删除问题/回答统一走 ConfirmDialog；危险操作由调用方确认后再执行。 */
   const confirmDelete = async () => {
     if (!pendingDelete) return;
     setDeleting(true);
@@ -228,7 +227,8 @@ export function QuestionDetailPage() {
                 <div className="tagrow">{q.tags.map((t) => <span key={t} className="tag">{t}</span>)}</div>
               </>
             )}
-            <CommentList comments={q.comments} targetType="QUESTION" targetId={q.id} onDone={load} canComment={!!me} />
+            <CommentList comments={q.comments} targetType="QUESTION" targetId={q.id} onDone={load} canComment={!!me}
+                         currentUserId={me?.id} onError={setError} />
             {canManage && (
               <button className="link" onClick={() => {
                 const points = Number(prompt('悬赏积分（10–500）', '50'));
@@ -301,7 +301,8 @@ export function QuestionDetailPage() {
                   </button>
                 )}
               </div>
-              <CommentList comments={a.comments} targetType="ANSWER" targetId={a.id} onDone={load} canComment={!!me} />
+              <CommentList comments={a.comments} targetType="ANSWER" targetId={a.id} onDone={load} canComment={!!me}
+                           currentUserId={me?.id} onError={setError} />
             </div>
           </div>
         ))}
@@ -345,23 +346,64 @@ export function QuestionDetailPage() {
   );
 }
 
-function CommentList({ comments, targetType, targetId, onDone, canComment }: {
-  comments: { id: number; author: { displayName: string }; body: string; createdAt: string }[];
+function CommentList({ comments, targetType, targetId, onDone, canComment, currentUserId, onError }: {
+  comments: Comment[];
   targetType: 'QUESTION' | 'ANSWER';
   targetId: number;
   onDone: () => void;
   canComment: boolean;
+  currentUserId?: number;
+  onError: (message: string) => void;
 }) {
   const [text, setText] = useState('');
   const [open, setOpen] = useState(false);
+  const [pendingComment, setPendingComment] = useState<Comment | null>(null);
+  const [deletingComment, setDeletingComment] = useState(false);
+
+  const pendingReplyCount = pendingComment
+    ? comments.filter((c) => c.parentId === pendingComment.id).length
+    : 0;
+
+  /** 删除评论先打开组件确认框；后端级联软删二级回复。 */
+  const remove = (comment: Comment) => setPendingComment(comment);
+
+  const confirmRemove = async () => {
+    if (!pendingComment) return;
+    setDeletingComment(true);
+    try {
+      await api.deleteComment(pendingComment.id);
+      setPendingComment(null);
+      onDone();
+    } catch (e) {
+      onError(describeError(e));
+    } finally {
+      setDeletingComment(false);
+    }
+  };
+
   return (
     <div className="comments">
       {comments.map((c) => (
         <div className="comment" key={c.id}>
           <span>{c.body}</span>
           <span className="muted"> — {c.author.displayName}</span>
+          {currentUserId !== undefined && currentUserId === c.author.id && (
+            <button className="link comment-delete" onClick={() => remove(c)}>删除</button>
+          )}
         </div>
       ))}
+      <ConfirmDialog
+        open={pendingComment !== null}
+        title="确认删除评论"
+        message={pendingReplyCount > 0
+          ? `该评论有 ${pendingReplyCount} 条回复，删除后会一并隐藏（软删除），确定吗？`
+          : '删除后评论不可见（软删除），确定吗？'}
+        confirmLabel="删除"
+        danger
+        busy={deletingComment}
+        onConfirm={() => { void confirmRemove(); }}
+        onDismiss={() => { if (!deletingComment) setPendingComment(null); }}
+      />
       {canComment && (open ? (
         <div className="comment-form">
           <input value={text} onChange={(e) => setText(e.target.value)} placeholder="评论，可用 @昵称 提醒他人" />
