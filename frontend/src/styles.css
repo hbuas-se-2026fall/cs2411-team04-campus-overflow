@@ -68,6 +68,7 @@ button.link { border: none; background: none; color: var(--brand); padding: 4px 
 .tagrow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .tag { background: #eef4fd; color: #275db5; border: none; border-radius: 4px; padding: 2px 8px; font-size: 12px; }
 .tag .count { color: var(--muted); margin-left: 4px; }
+.bounty-badge { background: #fff8e5; color: #bf8700; border: 1px solid #f0e0b0; font-weight: 600; }
 
 article h1 { font-size: 24px; margin-bottom: 4px; }
 .post { display: flex; gap: 16px; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin-bottom: 12px; }

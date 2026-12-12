@@ -50,6 +50,7 @@ export function QuestionListPage() {
   const [activeTag, setActiveTag] = useState<string | undefined>();
   const [sort, setSort] = useState('newest');
   const [unanswered, setUnanswered] = useState(false);
+  const [bounty, setBounty] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   // 递增即重跑下面的 effect，「重试」按钮靠它重新发请求
@@ -69,9 +70,9 @@ export function QuestionListPage() {
     let alive = true;
     setLoading(true);
     const searching =
-      debouncedKeyword.trim() !== '' || activeTag || unanswered || sort !== 'newest';
+      debouncedKeyword.trim() !== '' || activeTag || unanswered || bounty || sort !== 'newest';
     const promise = searching
-      ? api.search(debouncedKeyword.trim(), { tag: activeTag, sort, unanswered, page, size })
+      ? api.search(debouncedKeyword.trim(), { tag: activeTag, sort, unanswered, bounty, page, size })
       : api.questions(page, size);
     promise
       .then((result) => {
@@ -104,6 +105,7 @@ export function QuestionListPage() {
     activeTag,
     sort,
     unanswered,
+    bounty,
     reloadKey,
     searchParams,
     setSearchParams,
@@ -156,6 +158,11 @@ export function QuestionListPage() {
                    onChange={(e) => changeFilter(() => setUnanswered(e.target.checked))} />
             仅看未回答
           </label>
+          <label className="check">
+            <input type="checkbox" checked={bounty}
+                   onChange={(e) => changeFilter(() => setBounty(e.target.checked))} />
+            仅看悬赏
+          </label>
           {me && <Link className="primary" to="/ask">我要提问</Link>}
         </div>
 
@@ -184,6 +191,9 @@ export function QuestionListPage() {
                     <Link className="qtitle" to={`/questions/${q.id}`}>{q.title}</Link>
                     <p className="excerpt">{q.excerpt}</p>
                     <div className="tagrow">
+                      {'bountyOpen' in q && q.bountyOpen && (
+                        <span className="tag bounty-badge">悬赏</span>
+                      )}
                       {q.tags.map((t) => (
                         <button key={t} className="tag" onClick={() => changeFilter(() => setActiveTag(t))}>
                           {t}
