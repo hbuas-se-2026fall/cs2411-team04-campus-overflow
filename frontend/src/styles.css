@@ -107,6 +107,7 @@ article h1 { font-size: 24px; margin-bottom: 4px; }
 .plain li { padding: 6px 0; border-bottom: 1px solid var(--line); }
 .plain li.muted a { color: var(--muted); }
 .notification-read { margin-left: 12px; }
+.notification-delete { margin-left: 8px; }
 .muted { color: var(--muted); }
 .error { color: var(--danger); }
 

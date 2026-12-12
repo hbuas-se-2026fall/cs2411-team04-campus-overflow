@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Notification } from '../types';
@@ -21,6 +21,7 @@ const mockApi = vi.hoisted(() => ({
   notifications: vi.fn(),
   readOne: vi.fn(),
   readAll: vi.fn(),
+  deleteNotification: vi.fn(),
 }));
 
 vi.mock('../api', async () => {
@@ -58,10 +59,13 @@ beforeEach(() => {
   mockApi.notifications.mockResolvedValue(pageOf([UNREAD, READ]));
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 describe('NotificationsPage 单条已读', () => {
-  it('只给未读通知显示「标记已读」，已读条目是 muted 且没有按钮', async () => {
+  it('只给未读通知显示「标记已读」，已读条目是 muted 且只有删除按钮', async () => {
     renderPage();
 
     expect(await screen.findByText('你的问题有了新回答')).toBeDefined();
@@ -69,7 +73,8 @@ describe('NotificationsPage 单条已读', () => {
 
     const readItem = screen.getByText('旧通知').closest('li')!;
     expect(readItem.className).toBe('muted');
-    expect(readItem.querySelector('button')).toBeNull();
+    expect(readItem.querySelectorAll('button')).toHaveLength(1);
+    expect(readItem.querySelector('button')!.textContent).toContain('删除');
   });
 
   it('点击后调用 readOne、广播 unreadChanged，并重新拉取列表（按钮消失）', async () => {
@@ -98,5 +103,25 @@ describe('NotificationsPage 单条已读', () => {
 
     expect(await screen.findByText('标记失败了')).toBeDefined();
     expect(mockNotify).not.toHaveBeenCalled();
+  });
+
+  it('删除未读通知：确认后调用 deleteNotification、广播并刷新列表', async () => {
+    mockApi.deleteNotification.mockResolvedValue(undefined);
+    mockApi.notifications
+      .mockResolvedValueOnce(pageOf([UNREAD, READ]))
+      .mockResolvedValueOnce(pageOf([READ]));
+    renderPage();
+
+    await screen.findByText('你的问题有了新回答');
+    // 第一条未读通知的「删除」；已读那行也有删除按钮，所以取第一个
+    screen.getAllByRole('button', { name: '删除' })[0].click();
+
+    const dialog = await screen.findByRole('dialog');
+    within(dialog).getByRole('button', { name: '删除' }).click();
+
+    await waitFor(() => expect(mockApi.deleteNotification).toHaveBeenCalledWith(1));
+    await waitFor(() => expect(mockNotify).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByText('你的问题有了新回答')).toBeNull());
+    expect(await screen.findByText('已删除通知')).toBeDefined();
   });
 });
