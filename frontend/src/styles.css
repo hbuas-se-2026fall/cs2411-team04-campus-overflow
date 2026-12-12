@@ -1,5 +1,6 @@
 @import './styles/tokens.css';
 @import './styles/components.css';
+@import './styles/layout.css';
 
 
 * { box-sizing: border-box; }
@@ -119,7 +120,7 @@ article h1 { font-size: var(--text-2xl); margin-bottom: 4px; }
   border-radius: var(--radius-sm);
   /* 用渐变做扫光，比 before/after 两层元素省 DOM */
   background: linear-gradient(90deg, var(--color-skeleton-base) 25%, var(--color-skeleton-shine) 37%, var(--color-skeleton-base) 63%);
-  background-size: 400% 100%;
+  background-size: 200% 100%;
   animation: skeleton-shimmer 1.4s ease-in-out infinite;
 }
 .skeleton-qcard { pointer-events: none; }
