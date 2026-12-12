@@ -30,6 +30,7 @@ public class NotificationRepositoryAdapter implements NotificationRepository {
                 n.createdAt())
                 : jpa.findById(n.id()).orElseThrow();
         e.setRead(n.read());
+        e.setDeletedAt(n.deletedAt());
         NotificationJpaEntity saved = jpa.save(e);
         if (n.id() == null) {
             n.assignId(saved.getId());
@@ -44,7 +45,7 @@ public class NotificationRepositoryAdapter implements NotificationRepository {
 
     @Override
     public PageResult<Notification> findByRecipient(long recipientId, PageRequest page) {
-        Page<NotificationJpaEntity> p = jpa.findByRecipientIdOrderByIdDesc(recipientId,
+        Page<NotificationJpaEntity> p = jpa.findByRecipientIdAndDeletedAtIsNullOrderByIdDesc(recipientId,
                 org.springframework.data.domain.PageRequest.of(page.page() - 1, page.size()));
         return new PageResult<>(p.getContent().stream().map(NotificationRepositoryAdapter::toDomain).toList(),
                 p.getTotalElements(), page.page(), page.size());
@@ -52,7 +53,7 @@ public class NotificationRepositoryAdapter implements NotificationRepository {
 
     @Override
     public long countUnread(long recipientId) {
-        return jpa.countByRecipientIdAndReadFalse(recipientId);
+        return jpa.countByRecipientIdAndReadFalseAndDeletedAtIsNull(recipientId);
     }
 
     @Override
@@ -62,6 +63,6 @@ public class NotificationRepositoryAdapter implements NotificationRepository {
 
     private static Notification toDomain(NotificationJpaEntity e) {
         return Notification.reconstitute(e.getId(), e.getRecipientId(), NotificationType.valueOf(e.getType()),
-                e.getTitle(), e.getLink(), e.getSourceEventId(), e.isRead(), e.getCreatedAt());
+                e.getTitle(), e.getLink(), e.getSourceEventId(), e.isRead(), e.getCreatedAt(), e.getDeletedAt());
     }
 }

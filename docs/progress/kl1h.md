@@ -1,12 +1,24 @@
 # 谢守航（kl1h）的进度
 
-最后更新：2026-12-11
-当前任务：`#120` S5-11 AnswerView 增加 canDelete、`#117` S5-08 通知软删除（均为 Sprint 5）
-状态：`#120` 已完成待评审；`#117` 进行中
+最后更新：2026-12-12
+当前任务：`#120` S5-11 AnswerView 增加 canDelete（已合并）、`#117` S5-08 通知软删除（PR #130，待评审）
+状态：`#120` 已合并；`#117` 已完成待评审
 卡在哪：无
-下一步：`#120` 等评审合并；随后提交 `#117`
+下一步：`#117` 等评审合并
 
-## 2026-12-11
+## 2026-12-11（#117）
+
+- 完成 `#117`（S5-08）通知软删除全栈：
+  - 迁移 `V202612110900__notification_soft_delete.sql`：`dis_notification` 加 `deleted_at`，并补 `(recipient_id, is_read, deleted_at)` 索引（贴合 countUnread 三列过滤，不回表判 is_read）。
+  - 领域层 `Notification`：加 `deletedAt` 字段与 `softDelete(actorId, now)`（非接收者 `DIS-3002`、重复删除幂等且保留首次时间）；`reconstitute` 保留 8 参重载并新增 9 参重载，不改任何已有测试。
+  - 仓储：`save` 持久化 `deletedAt`；列表与未读数、全部已读 SQL 全部加 `deleted_at IS NULL`；`exists` 故意不过滤已删除行——投影器先查后插，事件重投只会跳过，不撞 `uk_notification_event`，也不会让用户删掉的通知复活。
+  - 应用层 `NotificationService.delete`：删除未读通知推 `-1` 且只推一次；同时修正 `markRead` 的 `wasUnread` 判定排除已删除，避免「删除未读后再标记已读」把红点减两次。
+  - 接口层 `DELETE /api/v1/notifications/{id}` 返回 204。
+- 新增测试 **12 个**：领域 `NotificationSoftDeleteTest` 5 个、应用 `NotificationServiceDeleteTest` 7 个（含推送 -1 只推一次、删已读不推、删后标记已读不推、删除时间取自注入 Clock）。
+- 错误码 `DIS-3002` 已登记进 `docs/错误码对照表.md`（先 grep 确认未占用）。
+- 验证：`mvn -B -f backend/pom.xml test -pl co-discovery/co-discovery-application,co-discovery/co-discovery-domain -am` → **BUILD SUCCESS**；`ArchitectureTest` 通过。未修改任何已有测试断言。
+
+## 2026-12-11（#120）
 
 - 完成 `#120`（S5-11）`AnswerView` 增加 `canDelete`：
   - `QuestionQueryService.detail` 的回答映射从单表达式 lambda 改为块 lambda，先算 `accepted` / `byAuthor` 局部变量再构造，避免重复计算 `Objects.equals`。

@@ -10,6 +10,7 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.Map;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -53,5 +54,12 @@ public class NotificationController {
     @PostMapping("/read-all")
     public Map<String, Integer> readAll(@Parameter(hidden = true) Actor actor) {
         return Map.of("updated", notifications.markAllRead(actor));
+    }
+
+    @Operation(summary = "删除通知")
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> delete(@Parameter(hidden = true) Actor actor, @PathVariable long id) {
+        notifications.delete(actor, id);
+        return ResponseEntity.noContent().build();
     }
 }

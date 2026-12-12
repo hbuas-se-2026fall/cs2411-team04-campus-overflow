@@ -49,7 +49,7 @@ public final class NotificationTestFixtures {
         @Override
         public PageResult<Notification> findByRecipient(long recipientId, PageRequest page) {
             List<Notification> mine = rows.values().stream()
-                    .filter(n -> n.recipientId() == recipientId)
+                    .filter(n -> n.recipientId() == recipientId && !n.deleted())
                     .toList();
             List<Notification> pageItems = mine.stream()
                     .skip(page.offset())
@@ -61,7 +61,7 @@ public final class NotificationTestFixtures {
         @Override
         public long countUnread(long recipientId) {
             return rows.values().stream()
-                    .filter(n -> n.recipientId() == recipientId && !n.read())
+                    .filter(n -> n.recipientId() == recipientId && !n.read() && !n.deleted())
                     .count();
         }
 
@@ -69,7 +69,7 @@ public final class NotificationTestFixtures {
         public int markAllRead(long recipientId) {
             int updated = 0;
             for (Notification n : rows.values()) {
-                if (n.recipientId() == recipientId && !n.read()) {
+                if (n.recipientId() == recipientId && !n.read() && !n.deleted()) {
                     n.markRead(recipientId);
                     updated++;
                 }
