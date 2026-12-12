@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api } from '../api';
+import { api, describeError } from '../api';
 import { notifyUnreadChanged } from '../unreadBus';
 import type { Notification } from '../types';
 
 export function NotificationsPage() {
   const [items, setItems] = useState<Notification[]>([]);
   const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
+  const [busyId, setBusyId] = useState<number | null>(null);
 
   const load = () => api.notifications().then((p) => setItems(p.items)).catch(() => undefined);
   useEffect(() => { load(); }, []);
@@ -32,6 +34,26 @@ export function NotificationsPage() {
       .catch(() => setNotice('操作失败，请稍后重试'));
   };
 
+  /**
+   * 单条标记已读。顶栏红点不本地减一，只广播「未读数可能变了」让 Header 重取绝对数，
+   * 避免和 SSE 的 -1 增量叠加。
+   */
+  const markRead = async (id: number) => {
+    setBusyId(id);
+    setError('');
+    setNotice('');
+    try {
+      await api.readOne(id);
+      notifyUnreadChanged();
+      await load();
+      setNotice('已标记为已读');
+    } catch (e) {
+      setError(describeError(e));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   return (
     <div className="form-page">
       <h1>通知</h1>
@@ -39,11 +61,17 @@ export function NotificationsPage() {
         <button onClick={markAllRead}>全部标记为已读</button>
         {notice && <span className="muted">{notice}</span>}
       </div>
+      {error && <p className="error" role="alert">{error}</p>}
       <ul className="plain">
         {items.map((n) => (
           <li key={n.id} className={n.read ? 'muted' : ''}>
             <Link to={n.link.replace(/^\//, '/')}>{n.title}</Link>
             <span className="muted"> · {new Date(n.createdAt).toLocaleString('zh-CN')}</span>
+            {!n.read && (
+              <button className="link notification-read" disabled={busyId === n.id} onClick={() => markRead(n.id)}>
+                {busyId === n.id ? '标记中…' : '标记已读'}
+              </button>
+            )}
           </li>
         ))}
         {items.length === 0 && <li className="muted">暂时没有通知。</li>}

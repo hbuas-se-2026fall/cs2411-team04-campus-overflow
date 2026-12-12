@@ -104,6 +104,7 @@ article h1 { font-size: 24px; margin-bottom: 4px; }
 .verified { color: var(--accent); margin-left: 4px; }
 .plain { list-style: none; padding: 0; }
 .plain li { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.notification-read { margin-left: 12px; }
 .muted { color: var(--muted); }
 .error { color: var(--danger); }
 
