@@ -6,7 +6,6 @@ import { ErrorState } from '../components/ErrorState';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Skeleton } from '../components/Skeleton';
 import { EmptyState } from '../components/EmptyState';
-import { EmptyState } from '../components/EmptyState';
 import type { Comment, QuestionDetail } from '../types';
 
 /**
