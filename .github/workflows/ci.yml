@@ -7,7 +7,6 @@ on:
   push:
     branches: [main, develop, "sprint/**"]
   pull_request:
-    branches: [main, develop]
 
 # 同一分支连续推送时，取消仍在运行的旧流水线（节省 Actions 分钟，组织每月仅 3000 分钟）
 concurrency:
