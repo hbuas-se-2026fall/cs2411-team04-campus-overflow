@@ -37,7 +37,10 @@ button.link {border: none; background: none; color: var(--color-brand); padding:
 .tagrow {display: flex; flex-wrap: wrap; gap: 6px; align-items: center;}
 .tag {background: var(--color-brand-subtle); color: var(--color-brand-text); border: none; border-radius: var(--radius-sm); padding: 2px 8px; font-size: var(--text-xs);}
 .tag .count {color: var(--color-text-muted); margin-left: 4px;}
+.tag:hover {background: var(--color-brand); color: var(--color-text-inverse);}
+.tag:hover .count {color: var(--color-text-inverse);}
 .bounty-badge {background: var(--color-warning-subtle); color: var(--color-warning); border: 1px solid var(--color-border-strong); font-weight: 600;}
+.bounty-badge:hover {background: var(--color-warning); color: var(--color-text-inverse);}
 article h1 {font-size: var(--text-2xl); margin-bottom: 4px;}
 .check-mark {color: var(--color-success); font-size: var(--text-lg);}
 .body {flex: 1; overflow-x: auto;}
@@ -128,7 +131,7 @@ button.danger:hover {border-color: var(--color-danger); filter: brightness(1.08)
 .ask-page, .admin-page, .profile-page, .notifications-page {max-width: 860px; padding: var(--space-6); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg);}
 .ask-page h1, .admin-page h1, .profile-page h1, .notifications-page h1 {margin-top: 0;}
 .course-tabs {padding-bottom: var(--space-3); border-bottom: 1px solid var(--color-border);}
-.course-page .page-heading {padding: var(--space-4) var(--space-5); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg);}
+.course-page .page-heading {padding: var(--space-4) var(--space-6); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg);}
 :focus-visible {outline: 2px solid var(--color-brand); outline-offset: 2px;}
 button, input, textarea, select {transition: border-color var(--duration-fast) ease, background var(--duration-fast) ease, color var(--duration-fast) ease, box-shadow var(--duration-fast) ease;}
 button:hover {border-color: var(--color-brand); background: var(--color-brand-subtle);}
