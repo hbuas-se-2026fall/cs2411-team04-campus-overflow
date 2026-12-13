@@ -25,7 +25,9 @@ before 对照在 `screens/before/desktop/` 与 `screens/before/mobile/`。
 | 文件 | 对应验收 |
 | --- | --- |
 | `screens/special/01-zhihu-vs-project.png` | 知乎 vs 本项目并排对照 |
-| `screens/special/02/03/04` | 骨架屏两帧及合成图 |
+| `screens/special/02-skeleton-frame-0ms.png` | 骨架屏第 1 帧 |
+| `screens/special/03-skeleton-frame-500ms.png` | 骨架屏第 2 帧 |
+| `screens/special/04-skeleton-frames.png` | 骨架屏两帧合成 |
 | `screens/special/11-focus-visible.png` | 键盘焦点环 |
 | `screens/special/12-component-states.png` | 8 类组件与状态 |
 | `screens/special/13-empty-state.png` | 空状态 |
@@ -44,6 +46,6 @@ npm test
 
 ## 限制
 
-- `screens/special/11`、`screens/special/12` 用生产 CSS 的组件展示页截取；`screens/special/13` 是真实通知空状态。
+- `screens/special/11`、`screens/special/12` 用生产 CSS 的组件展示页截取；`screens/special/13` 是独立 EmptyState 组件展示图，不是业务页面截图。
 - before/mobile 只有首页/详情/登录 3 张。
 - 工时记录见 `工时记录.md`，实际未达到 4 小时，不伪造。
