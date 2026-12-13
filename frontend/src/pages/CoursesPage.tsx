@@ -108,7 +108,7 @@ export function CoursesPage() {
         {me && <Link className="muted" to="/profile">我的课程 →</Link>}
       </div>
 
-      <div className="tabs" role="tablist" aria-label="课程筛选">
+      <div className="tabs course-tabs" role="tablist" aria-label="课程筛选">
         <button
           role="tab"
           aria-selected={tab === 'all'}

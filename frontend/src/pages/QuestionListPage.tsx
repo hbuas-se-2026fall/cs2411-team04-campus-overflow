@@ -3,8 +3,8 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { api, describeError } from '../api';
 import { useAuth } from '../auth';
 import { ErrorState } from '../components/ErrorState';
-import { SkeletonList } from '../components/Skeleton';
 import { EmptyState } from '../components/EmptyState';
+import { SkeletonList } from '../components/Skeleton';
 import type { Page, QuestionSummary, SearchResult } from '../types';
 
 /** 每页条数默认值与上下界，与后端 `PageRequest`（`MAX_SIZE = 50`）保持一致。 */
@@ -210,7 +210,12 @@ export function QuestionListPage() {
             </ul>
 
             {data && data.items.length === 0 && (
-              <EmptyState icon="🔍" title="没有匹配的问题" hint="换个关键词，或清除筛选后再试。" action={<Link className="primary" to="/">清除筛选</Link>} />
+              <EmptyState
+                icon="🔍"
+                title="没有匹配的问题"
+                hint="换个关键词，或清除筛选后再试。"
+                action={<button onClick={() => changeFilter(() => { setKeyword(''); setActiveTag(undefined); setUnanswered(false); setBounty(false); })}>清除筛选</button>}
+              />
             )}
 
             {data && data.total > 0 && (
@@ -227,7 +232,10 @@ export function QuestionListPage() {
       </section>
 
       <aside>
-        <h3>热门标签</h3>
+        <div className="side-title">
+          <h3>热门标签</h3>
+          <small>本周热门</small>
+        </div>
         <div className="tagrow">
           {tags.map((t) => (
             <button key={t.name} className="tag" onClick={() => changeFilter(() => setActiveTag(t.name))}>

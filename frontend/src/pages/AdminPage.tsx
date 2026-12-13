@@ -165,7 +165,7 @@ export function AdminPage() {
 
   if (!isAdmin) {
     return (
-      <div className="form-page">
+      <div className="form-page admin-page">
         <h1>无权访问</h1>
         <p className="muted">
           管理页仅对管理员开放，当前账号角色为 {me ? me.role : '未登录'}。
@@ -178,7 +178,7 @@ export function AdminPage() {
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   return (
-    <div className="form-page">
+    <div className="form-page admin-page">
       <h1>管理后台</h1>
       {notice && <p className="verified">{notice}</p>}
       {actionError && <p className="error">{actionError}</p>}
