@@ -6,29 +6,29 @@
 
 | 页面 | 文件 | 验收标准 |
 | --- | --- | --- |
-| 首页 | `after/desktop/01-home.png` | 未登录欢迎区、问题列表首屏、≥1200 三列 |
-| 问题详情 | `after/desktop/02-detail.png` | 面包屑、投票框竖排、已采纳/教师认证 |
-| 登录 | `after/desktop/03-login.png` | 登录卡片、焦点态 |
-| 课程 | `after/desktop/04-courses.png` | 课程卡片、信息卡分组 |
-| 排行榜 | `after/desktop/05-leaderboard.png` | 名次、空状态 |
-| 通知 | `after/desktop/06-notifications.png` | 通知列表/空状态 |
-| 我的 | `after/desktop/07-profile.png` | 资料表、编辑区、课程表 |
-| 提问 | `after/desktop/08-ask.png` | 表单分组、Markdown 预览 |
-| 声誉 | `after/desktop/09-reputation.png` | 个人卡片、徽章、流水 |
-| 管理 | `after/desktop/10-admin.png` | 表格行高、禁用状态、操作列 |
+| 首页 | `screens/after/desktop/01-home.png` | 未登录欢迎区、问题列表首屏、≥1200 三列 |
+| 问题详情 | `screens/after/desktop/02-detail.png` | 面包屑、投票框竖排、已采纳/教师认证 |
+| 登录 | `screens/after/desktop/03-login.png` | 登录卡片、焦点态 |
+| 课程 | `screens/after/desktop/04-courses.png` | 课程卡片、信息卡分组 |
+| 排行榜 | `screens/after/desktop/05-leaderboard.png` | 名次、空状态 |
+| 通知 | `screens/after/desktop/06-notifications.png` | 通知列表/空状态 |
+| 我的 | `screens/after/desktop/07-profile.png` | 资料表、编辑区、课程表 |
+| 提问 | `screens/after/desktop/08-ask.png` | 表单分组、Markdown 预览 |
+| 声誉 | `screens/after/desktop/09-reputation.png` | 个人卡片、徽章、流水 |
+| 管理 | `screens/after/desktop/10-admin.png` | 表格行高、禁用状态、操作列 |
 
-移动端对应 `after/mobile/01-home.png` … `10-admin.png`，均为最终 CSS。
-before 对照在 `before/desktop/` 与 `before/mobile/`。
+移动端对应 `screens/after/mobile/01-home.png` … `screens/after/mobile/10-admin.png`，均为最终 CSS。
+before 对照在 `screens/before/desktop/` 与 `screens/before/mobile/`。
 
 ## 专项证据
 
 | 文件 | 对应验收 |
 | --- | --- |
-| `special/01-zhihu-vs-project.png` | 知乎 vs 本项目并排对照 |
-| `special/02/03/04` | 骨架屏两帧及合成图 |
-| `special/11-focus-visible.png` | 键盘焦点环 |
-| `special/12-component-states.png` | 8 类组件与状态 |
-| `special/13-empty-state.png` | 空状态 |
+| `screens/special/01-zhihu-vs-project.png` | 知乎 vs 本项目并排对照 |
+| `screens/special/02/03/04` | 骨架屏两帧及合成图 |
+| `screens/special/11-focus-visible.png` | 键盘焦点环 |
+| `screens/special/12-component-states.png` | 8 类组件与状态 |
+| `screens/special/13-empty-state.png` | 空状态 |
 
 ## 复现
 
@@ -44,6 +44,6 @@ npm test
 
 ## 限制
 
-- `special/11`、`12` 用生产 CSS 的组件展示页截取；`13` 是真实通知空状态。
+- `screens/special/11`、`screens/special/12` 用生产 CSS 的组件展示页截取；`screens/special/13` 是真实通知空状态。
 - before/mobile 只有首页/详情/登录 3 张。
 - 工时记录见 `工时记录.md`，实际未达到 4 小时，不伪造。
