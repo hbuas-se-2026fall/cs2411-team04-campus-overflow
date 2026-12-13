@@ -1,0 +1,49 @@
+# #121 验收证据索引
+
+本目录对应卡面「10 页 × before/after/mobile + 3 张专项」和 `docs/交付记录` 要求。
+
+## 页面截图
+
+| 页面 | 文件 | 验收标准 |
+| --- | --- | --- |
+| 首页 | `after/desktop/01-home.png` | 未登录欢迎区、问题列表首屏、≥1200 三列 |
+| 问题详情 | `after/desktop/02-detail.png` | 面包屑、投票框竖排、已采纳/教师认证 |
+| 登录 | `after/desktop/03-login.png` | 登录卡片、焦点态 |
+| 课程 | `after/desktop/04-courses.png` | 课程卡片、信息卡分组 |
+| 排行榜 | `after/desktop/05-leaderboard.png` | 名次、空状态 |
+| 通知 | `after/desktop/06-notifications.png` | 通知列表/空状态 |
+| 我的 | `after/desktop/07-profile.png` | 资料表、编辑区、课程表 |
+| 提问 | `after/desktop/08-ask.png` | 表单分组、Markdown 预览 |
+| 声誉 | `after/desktop/09-reputation.png` | 个人卡片、徽章、流水 |
+| 管理 | `after/desktop/10-admin.png` | 表格行高、禁用状态、操作列 |
+
+移动端对应 `after/mobile/01-home.png` … `10-admin.png`，均为最终 CSS。
+before 对照在 `before/desktop/` 与 `before/mobile/`。
+
+## 专项证据
+
+| 文件 | 对应验收 |
+| --- | --- |
+| `special/01-zhihu-vs-project.png` | 知乎 vs 本项目并排对照 |
+| `special/02/03/04` | 骨架屏两帧及合成图 |
+| `special/11-focus-visible.png` | 键盘焦点环 |
+| `special/12-component-states.png` | 8 类组件与状态 |
+| `special/13-empty-state.png` | 空状态 |
+
+## 复现
+
+```powershell
+cd frontend
+npm run typecheck
+npm run build
+npm test
+```
+
+页面证据由本地 `localhost:5174` 最终 CSS 截取；登录态使用 `admin01 / Campus2026`。
+知乎截图见 `zhihu-home.png` / `zhihu-detail.png`；详情页由用户人工截取。
+
+## 限制
+
+- `special/11`、`12` 用生产 CSS 的组件展示页截取；`13` 是真实通知空状态。
+- before/mobile 只有首页/详情/登录 3 张。
+- 工时记录见 `工时记录.md`，实际未达到 4 小时，不伪造。
