@@ -143,7 +143,20 @@ export function QuestionListPage() {
   const showSkeleton = loading && data === null;
 
   return (
-    <div className="layout">
+    <>
+      {!me && (
+        <section className="welcome">
+          <div>
+            <h1>CampusOverflow</h1>
+            <p>把课程里的问题讲清楚：提问、回答、投票，找到一起学习的同学。</p>
+          </div>
+          <div className="welcome-actions">
+            <Link className="primary" to="/ask">我要提问</Link>
+            <Link to="/courses">浏览课程</Link>
+          </div>
+        </section>
+      )}
+      <div className="layout">
       <section>
         <div className="toolbar">
           <input placeholder="搜索问题（支持中文全文检索）" value={keyword}
@@ -244,6 +257,7 @@ export function QuestionListPage() {
           ))}
         </div>
       </aside>
-    </div>
+      </div>
+    </>
   );
 }
