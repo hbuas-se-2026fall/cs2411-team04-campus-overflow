@@ -5,6 +5,7 @@ import { useAuth } from '../auth';
 import { ErrorState } from '../components/ErrorState';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Skeleton } from '../components/Skeleton';
+import { EmptyState } from '../components/EmptyState';
 import type { Comment, QuestionDetail } from '../types';
 
 /**
@@ -82,7 +83,7 @@ export function QuestionDetailPage() {
 
   if (!q) {
     if (error) return <ErrorState message={error} onRetry={retry} />;
-    if (!loading && !error) return <p className="muted">没有找到这个问题。</p>;
+    if (!loading && !error) return <EmptyState icon="❓" title="没有找到这个问题" hint="它可能已被删除，或者链接有误。" action={<Link className="primary" to="/">返回首页</Link>} />;
     return (
       <div className="skeleton-page">
         <Skeleton lines={1} />
@@ -176,11 +177,16 @@ export function QuestionDetailPage() {
   return (
     <div className="layout">
       <article ref={bodyRef}>
-        <h1>{q.title}</h1>
-        <p className="muted">
-          {q.author.displayName} · {new Date(q.createdAt).toLocaleString('zh-CN')} · {q.viewCount} 次浏览
-          {q.course && <> · 课程 {q.course.name}</>}
-        </p>
+        <nav className="breadcrumbs" aria-label="面包屑">
+          <Link to="/">首页</Link> / <Link to="/">问题</Link> / <span>{q.title.slice(0, 20)}{q.title.length > 20 ? '…' : ''}</span>
+        </nav>
+        <div className="question-head">
+          <h1>{q.title}</h1>
+          <p className="muted meta">
+            {q.author.displayName} · {new Date(q.createdAt).toLocaleString('zh-CN')} · {q.viewCount} 次浏览
+            {q.course && <> · 课程 {q.course.name}</>}
+          </p>
+        </div>
 
         <div className="post">
           <div className="votebox">
@@ -249,7 +255,7 @@ export function QuestionDetailPage() {
 
         <h2>{q.answerCount} 个回答</h2>
         {q.answers.map((a) => (
-          <div className={`post ${q.acceptedAnswerId === a.id ? 'is-accepted' : ''}`} key={a.id} id={`answer-${a.id}`}>
+          <div className={`post ${q.acceptedAnswerId === a.id ? 'is-accepted' : ''} ${a.endorsedBy ? 'is-endorsed' : ''}`} key={a.id} id={`answer-${a.id}`}>
             <div className="votebox">
               <button disabled={!me} onClick={() => act(() => api.vote('ANSWER', a.id, a.myVote === 1 ? 0 : 1))}>▲</button>
               <b>{a.score}</b>
@@ -257,6 +263,8 @@ export function QuestionDetailPage() {
               {q.acceptedAnswerId === a.id && <span className="check-mark" title="已采纳">✔</span>}
             </div>
             <div className="body">
+              {q.acceptedAnswerId === a.id && <span className="badge-accepted">已采纳</span>}
+              {a.endorsedBy && <span className="badge-endorsed">教师认证</span>}
               {editingAnswerId === a.id ? (
                 <div className="edit-form">
                   <div className="md-split">
@@ -326,7 +334,7 @@ export function QuestionDetailPage() {
         <h3>相关问题</h3>
         <ul className="plain">
           {related.map((r) => <li key={r.id}><Link to={`/questions/${r.id}`}>{r.title}</Link></li>)}
-          {related.length === 0 && <li className="muted">暂无</li>}
+          {related.length === 0 && <li><EmptyState icon="🔗" title="暂无相关问题" hint="换个标签或搜索关键词试试。" action={<Link className="primary" to="/ask">去提问</Link>} /></li>}
         </ul>
       </aside>
 

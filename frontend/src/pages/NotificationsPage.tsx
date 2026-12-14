@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, describeError } from '../api';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { EmptyState } from '../components/EmptyState';
 import { notifyUnreadChanged } from '../unreadBus';
 import type { Notification } from '../types';
 
@@ -89,7 +90,7 @@ export function NotificationsPage() {
   };
 
   return (
-    <div className="form-page">
+    <div className="form-page notifications-page">
       <h1>通知</h1>
       <div className="toolbar">
         <button onClick={markAllRead}>全部标记为已读</button>
@@ -112,7 +113,7 @@ export function NotificationsPage() {
           </li>
         ))}
         {items.length === 0 && (
-          <li className="muted">暂时没有通知。</li>
+          <li><EmptyState icon="🔔" title="暂时没有通知" hint="有人回答你的问题或 @ 你时，会出现在这里。" action={<Link className="primary" to="/">去逛逛</Link>} /></li>
         )}
       </ul>
 
