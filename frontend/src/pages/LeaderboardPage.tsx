@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
 import type { LeaderboardEntry } from '../types';
+import { EmptyState } from '../components/EmptyState';
 
 const PERIODS = [['week', '本周'], ['month', '本月'], ['term', '本学期'], ['all', '总榜']] as const;
 
@@ -38,7 +39,7 @@ export function LeaderboardPage() {
           ))}
         </tbody>
       </table>
-      {rows.length === 0 && <p className="muted">这个周期还没有数据。</p>}
+      {rows.length === 0 && <EmptyState icon="🏆" title="这个周期还没有数据" hint="等同学们参与后，排行榜会在这里出现。" action={<Link className="primary" to="/">去提问</Link>} />}
     </div>
   );
 }

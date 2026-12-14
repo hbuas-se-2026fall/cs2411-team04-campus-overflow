@@ -4,6 +4,7 @@ import { api, describeError } from '../api';
 import { useAuth } from '../auth';
 import { ErrorState } from '../components/ErrorState';
 import { SkeletonList } from '../components/Skeleton';
+import { EmptyState } from '../components/EmptyState';
 import type { Page, QuestionSummary, SearchResult } from '../types';
 
 /** 每页条数默认值与上下界，与后端 `PageRequest`（`MAX_SIZE = 50`）保持一致。 */
@@ -209,7 +210,7 @@ export function QuestionListPage() {
             </ul>
 
             {data && data.items.length === 0 && (
-              <p className="muted">没有匹配的问题，换个关键词试试。</p>
+              <EmptyState icon="🔍" title="没有匹配的问题" hint="换个关键词，或清除筛选后再试。" action={<Link className="primary" to="/">清除筛选</Link>} />
             )}
 
             {data && data.total > 0 && (
