@@ -13,9 +13,10 @@
   `git grep -n 'throw new UnsupportedOperationException("TODO' -- 'backend/*.java'`
   > **PowerShell 5.1 会把引号吃掉**，上面这条会返回 0 行（看着像"已经做完了"，最危险）。PowerShell 7+ / cmd / bash 无此问题。5.1 下改用免引号写法（实测两种版本都返回 0 行）：
   > `git grep -n 'Exception(.TODO' -- 'backend/*.java'`
-- **全量 `mvn test` 346 个单元测试全绿，零红灯**（2026-12-08 实测，CI run `48018960333`（`develop` push）的构件 `backend-test-reports` 逐份解析，59 个 `TEST-*.xml` + 1 个 `failsafe-summary.xml`）：`co-shared-kernel` 2 / `co-identity-domain` 17 / `co-identity-application` 22 / `co-qa-domain` 53 / `co-qa-application` 38 / `co-reputation-domain` 15 / `co-reputation-application` 27 / `co-discovery-domain` 63 / `co-discovery-application` 80 / `co-discovery-interfaces` 28 / `co-bootstrap` 1（即 `ArchitectureTest` 的 8 条架构规则）。**测试即需求**，先读测试再写实现。
+- **全量 `mvn test` 388 个单元测试全绿，零红灯**（2026-12-14 实测，CI run `49289338495`（`develop` push）的构件 `backend-test-reports` 逐份解析，63 个 surefire `TEST-*.xml` + 1 个 failsafe `TEST-CampusOverflowFlowIT.xml`，`errors=0 failures=0 skipped=0`）：`co-shared-kernel` 2 / `co-identity-domain` 17 / `co-identity-application` 27 / `co-qa-domain` 61 / `co-qa-application` 51 / `co-qa-infrastructure` 4 / `co-reputation-domain` 15 / `co-reputation-application` 27 / `co-discovery-domain` 68 / `co-discovery-application` 87 / `co-discovery-interfaces` 28 / `co-bootstrap` 1（即 `ArchitectureTest` 的 8 条架构规则）。**测试即需求**，先读测试再写实现。
+  > 12-08 时的 346 已过期；Sprint 5 新增 42 个（`#116` 评论软删除、`#117` 通知软删除、`#120` `canDelete`、`#111` 编辑、`#115` 禁用账号等）。
 - 另有 `CampusOverflowFlowIT` **3 个集成测试**（Testcontainers 起真实 MySQL 8.0.39 + Redis 7），`mvn test` 不跑（surefire 不匹配 `*IT`），要 `mvn verify` 且需要 Docker。**CI 上是硬门禁**，失败即红。
-  > 所以「346」是单元测试口径、「349」是含 3 个集成测试的口径。**两者不是同一个数**，引用时说明口径。
+  > 所以「388」是单元测试口径、「391」是含 3 个集成测试的口径。**两者不是同一个数**，引用时说明口径。
 - **覆盖率门禁**：`backend/pom.xml:46` 的 `domain.coverage.minimum=0.70`，只作用于四个 `*-domain` 模块（各自 `pom.xml:47` 引用）。实测 identity 77.86% / qa 88.26% / reputation 71.95% / discovery 95.88%。
 - 权威需求：`CampusOverflow-实验指导书V3.pdf`（README 里的 15 周计划已废弃）。
 - **编号错位陷阱**：代码里的 `TODO(S2)` 对应 **V3 Sprint 1**；`TODO(S3)` 拆成 **Sprint 2（Reputation）+ Sprint 3（Discovery）**。建 Issue / Milestone 时按 V3 填。
@@ -101,7 +102,7 @@
 | 3 | Reputation 测试全绿（已达成：domain 15/15 + application 27/27，均已纳入 CI 门禁） | **8 张卡（Issue #45–#51 + #32）**：声誉领域与事件记账、悬赏闭环、查询/排行榜/对账、CI 纳入 `co-reputation`、前端联调验收、错误码对照表、演示脚本与 ADR-010 |
 | 4 | 端到端可跑（`mvn verify` + `CampusOverflowFlowIT` 绿） | **Discovery（22 个方法，已全部完成）**：搜索 / 相关推荐 / 通知 / @提醒；清库重建 + 全链路走查。卡：#61（查询用例）、#66（搜索投影）、#67（通知投影与用例）——均已合并 |
 | 5 | 可演示可交付 | 发布 v1.0.0、Grafana 面板、README 与收尾、答辩彩排 |
-| 6 | 可演示可交付（v1.1） | **15 张卡（Issue #110–#123，外加从批次 5 挪来的 `#70` / `#71`）**，全部挂在 Milestone `Sprint 5`（due 2026-12-17，目标版本 v1.1.0）：前端功能补全（课程页 / 编辑问题与回答 / 删除回答与评论与通知入口 / 通知单条已读 / 悬赏筛选）、评论与通知软删除、管理页禁用账号、`AnswerView` 加 `canDelete`、前端视觉体系升级、Grafana 面板、答辩物料、个人总结与 Scrum 记录 |
+| 6 | 可演示可交付（v1.1） | **15 张卡（Issue #110–#123，外加从批次 5 挪来的 `#70` / `#71`）**，全部挂在 Milestone `Sprint 5`（due 2026-12-17，目标版本 v1.1.0）：前端功能补全（课程页 / 编辑问题与回答 / 删除回答与评论与通知入口 / 通知单条已读 / 悬赏筛选）、评论与通知软删除、管理页禁用账号、`AnswerView` 加 `canDelete`、前端视觉体系升级、Grafana 面板、答辩物料、个人总结与 Scrum 记录。**进度：13/15 已合并（2026-12-14，18 个 PR），剩 `#71` 答辩物料与 `#123` 个人总结**（`#70` 已由 PR #131 交付；`#122` 是 `#70` 的重复卡，已关闭） |
 
 > 批次 3 与批次 4 的分界已按实际执行调整：原表把 Reputation 排在批次 4，2026-11-15 排 Sprint 3 时把 Reputation 提前到批次 3，Discovery 顺延到批次 4。
 
@@ -134,7 +135,7 @@ mvn -B -f backend/pom.xml test -pl co-qa/co-qa-domain -am
 # 架构约束检查（必须始终通过）
 mvn -B -f backend/pom.xml test -pl co-bootstrap -am -Dtest=ArchitectureTest -Dsurefire.failIfNoSpecifiedTests=false
 
-# 全量单元测试（346 个全绿，2026-12-08 实测；不含 CampusOverflowFlowIT）
+# 全量单元测试（388 个全绿，2026-12-14 实测；不含 CampusOverflowFlowIT）
 mvn -B -f backend/pom.xml test
 
 # 集成测试（需要 Docker；跑 CampusOverflowFlowIT 3 个，CI 上是硬门禁）
