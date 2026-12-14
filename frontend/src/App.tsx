@@ -29,6 +29,13 @@ function Header() {
   const { me, logout } = useAuth();
   const navigate = useNavigate();
   const [unread, setUnread] = useState(0);
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 4);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   // 依赖 me?.id 而不是整个 me 对象：AuthProvider 每次 refresh() 都会 setMe(await api.me())，
   // 即使内容一模一样也是新对象引用。依赖对象会让 effect 在每次刷新后重跑一遍，
@@ -129,7 +136,7 @@ function Header() {
   }, [userId]);
 
   return (
-    <header className="topbar">
+    <header className={scrolled ? 'topbar is-scrolled' : 'topbar'}>
       <Link className="brand" to="/">CampusOverflow</Link>
       <nav>
         <Link to="/">问题</Link>
