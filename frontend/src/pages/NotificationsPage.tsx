@@ -90,7 +90,7 @@ export function NotificationsPage() {
   };
 
   return (
-    <div className="form-page">
+    <div className="form-page notifications-page">
       <h1>通知</h1>
       <div className="toolbar">
         <button onClick={markAllRead}>全部标记为已读</button>
