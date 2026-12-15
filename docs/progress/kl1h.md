@@ -1,10 +1,28 @@
 # 谢守航（kl1h）的进度
 
-最后更新：2026-12-12
-当前任务：`#120` S5-11 AnswerView 增加 canDelete（已合并）、`#117` S5-08 通知软删除（PR #130，待评审）
-状态：`#120` 已合并；`#117` 已完成待评审
-卡在哪：无
-下一步：`#117` 等评审合并
+最后更新：2026-12-15
+当前任务：`#147` S5-18 答辩物料 D5 Git 协作报告 + D7 部署验证
+状态：D5 / D7 文稿已完成，D7 引用 PO 的 `#69` 实测证据
+卡在哪：规则集截图与两张 Insights 截图需本人操作（AI 无法截图）
+下一步：补 3 张截图后在 PR #150 保留 `Refs #71`
+
+## 2026-12-14（#147）
+
+- 认领 `#147`（S5-18，从 PO 的 `#71` 拆出的子卡）：负责 **D5 Git 协作报告 + D7 部署验证**，PR 描述用 `Refs #71` 而非 `Closes`（`#71` 归 PO）。
+- 新建 `docs/defense/D5-Git协作报告.md`，7 节齐全：仓库基本信息（75 合并 PR / 63 关闭 Issue / v1.0.0=`21cebb2`，均用 `gh` / `git ls-remote` 实测复核一致）、分支策略、提交规范（4 条真实提交示例）、表 19 成员贡献、表 20 两个 Code Review 示例、提交时间分布、协作复盘 2 条。
+  - 表 20 用 `gh pr view 125/128 --json reviews,commits` 拉取原文：`#125` 复审通过 + 作者补 tech-debt A13（修改提交 `642ed05a`）；`#128` 为 1219 字 Approve 评审、2 条非阻断问题、无后续提交（如实标注）。
+  - 复盘：`#77` 手动关闭事故（2026-11-30 06:42 本人误关，PO 于 07:33 与 12-01 两次手动拖看板卡补救，timeline 可查）+ PR #93 `answer_count` 评审（4347 字，补 1 行实现 + 1 条测试）。
+  - **口径勘误（评审第 ② 条）**：表 19 提交数改为实测值 **68 / 50 / 26 / 56 = 200**（`develop=e41c1c6`，`git shortlog -sne --no-merges`），建卡给的 165 为未 fetch 旧快照，已弃用并只留一句勘误 + 一条复现命令。
+  - **§6 如实改写（评审第 ③ 条）**：按周统计改为与 Insights 截图同口径（周日起算，`gh api stats/commit_activity`）13 / 40 / 27 / 17 / 28 / **41** / 34，12-06 当周 41 个占 20.5%、11-29 起三周合计 103 个占 51.5%，明确写「分布不均衡、末段集中」，并说明主因是 `#121` 拆成 5 个堆叠 PR（`#139`–`#144`）。
+- 新建 `docs/defense/D7-部署验证/部署记录.md`：按模板口径（只要求 `v1.0-final` 标签 + `docker compose up` 一键启动，不限 OS），**引用 PO 于 2026-12-07 在 `#69` 完成的实测**（证据 `docs/交付记录/Bugmageddon/T4-10-release-v1/`，4 张截图 + README 含 4 条 curl），不重复跑、不重复归档二进制。
+  - 更正容器口径：`deploy/docker-compose.yml:76`/`:83` 挂了 `profiles: ["observability"]`，默认只起 **4 个**容器；6 容器需 `--profile observability`（compose 第 1 行注释即该命令）。原文「6 容器 + 不带 profile 命令」自相矛盾，已改。
+  - 截图文件名改为真实存在的 `01-deploy.png` / `02-health.png` / `03-home.png` / `04-logged-in.png`（登录账号 `2023001`）。
+  - 记录实测：首次构建 22 分 40 秒（backend `mvn package` 单步 1360.5s），二次 `up -d` 3 秒，无阻断性报错。
+- 更正 `D5` §1：本仓库用 **Rulesets**（`protect-main` / `protect-develop`），截图路径为 `Settings → Rules → Rulesets`；经典分支保护 API 返回 404。图片改名 `screens/01-rulesets.png`。
+- 待本人完成：Rulesets + Insights Contributors + Commit activity 共 3 张截图（D7 侧无需再截，引用 PO 证据）。`v1.0-final` 标签由 PO 在发布收尾打，不卡本卡。
+- **第四轮数据修正（4 处，均实测）**：协作周期 38→**39 天**（11-05→12-14 日期差）；Issue 统计 65/2 →**合计 70、63 关、7 开**（`gh issue list --state all`）；`#128` 评审 1219 字 →**1350 字符 / 455 汉字**；`#93` 评审 4347 字 →**4796 字符 / 1188 汉字**（`gh pr view --json reviews` + `body.length`）。§4 同步把「字数」口径统一为字符。
+- PR #150 已转正式评审（`draft=false`），reviewer 重新请求 Bugmageddon；`closingIssuesReferences=[147]`。
+- 纯文档改动，未触碰 `.java` / `.yml` / `.sql`。
 
 ## 2026-12-11（#117）
 
