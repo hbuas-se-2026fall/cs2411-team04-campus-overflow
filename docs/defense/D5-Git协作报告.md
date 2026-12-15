@@ -16,15 +16,21 @@
 | 非合并提交 | **200 个**（口径见 §4） | `git shortlog -sne --no-merges origin/develop` |
 | 已关闭 Issue | **63 个**（Sprint 1–5 合计 65 个，2 个仍开） | `gh issue list --state closed --limit 200` |
 
-**分支保护规则截图**（GitHub `Settings → Rules → Rulesets`）：
+**规则集（Rulesets）**：本仓库不用经典分支保护，用 Rulesets。经典接口
+`/repos/{owner}/{repo}/branches/main/protection` 对本仓库返回 **404**，切勿按经典路径去找。
+
+| 规则集 | 作用分支 | 规则 | 绕过者 |
+| --- | --- | --- | --- |
+| `protect-main` | `refs/heads/main` | 禁止删除分支、禁止强推（non-fast-forward）、必须走 PR 且 ≥ 1 个审批 | 0 |
+| `protect-develop` | `refs/heads/develop` | 同上三项，配置完全一致 | 0 |
 
 ![Rulesets：protect-main 与 protect-develop](screens/01-rulesets.png)
 
-> 本仓库用的是 **Rulesets（规则集）**，不是经典分支保护：两条规则 `protect-main` 与 `protect-develop`，截图在
-> `Settings → Rules → Rulesets` 页面。经典分支保护接口 `/repos/{owner}/{repo}/branches/main/protection` 对本仓库返回 **404**，
-> 切勿按经典路径去找。
->
-> 截图要点：Require a pull request before merging（禁止直接推送）、Require approvals ≥ 1、Block force pushes。
+> 截图位置：**管理员**在 `Settings → Rules → Rulesets`；**非管理员**（本组成员为 write 权限）设置页看不到这一项，
+> 但规则页本身可直接访问：
+> `https://github.com/hbuas-se-2026fall/cs2411-team04-campus-overflow/rules/26672993`（protect-main）与
+> `.../rules/26672978`（protect-develop）。
+> 以上规则内容取自 `gh api repos/{owner}/{repo}/rulesets/{id}`，非人工抄录。
 
 ## 2. 分支策略
 
