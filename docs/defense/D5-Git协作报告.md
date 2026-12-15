@@ -9,12 +9,12 @@
 | 项 | 值 | 复现方式 |
 | --- | --- | --- |
 | 仓库 | `hbuas-se-2026fall/cs2411-team04-campus-overflow` | — |
-| 协作周期 | 2026-11-05 → 2026-12-14，共 **38 天** | — |
+| 协作周期 | 2026-11-05 → 2026-12-14，共 **39 天** | 首末提交日期之差 |
 | 分支 | `main`（受保护，发布分支）/ `develop`（集成分支，默认分支）/ `feat/*` `fix/*` `docs/*` `ci/*` | `git branch -r` |
 | 版本标签 | `v1.0.0` = `21cebb2`（2026-12-09） | `git ls-remote origin v1.0.0` |
 | 已合并 PR | **75 个** | `gh pr list --state merged --limit 200` |
 | 非合并提交 | **200 个**（口径见 §4） | `git shortlog -sne --no-merges origin/develop` |
-| 已关闭 Issue | **63 个**（Sprint 1–5 合计 65 个，2 个仍开） | `gh issue list --state closed --limit 200` |
+| 已关闭 Issue | **63 个**（Issue 合计 **70** 个，其中 7 个仍开） | `gh issue list --state all --limit 300` |
 
 **规则集（Rulesets）**：本仓库不用经典分支保护，用 Rulesets。经典接口
 `/repos/{owner}/{repo}/branches/main/protection` 对本仓库返回 **404**，切勿按经典路径去找。
@@ -78,7 +78,7 @@
   - 代一鸣 = `qwerbnmv` 37 + `test` 10 + `dym` 3 = **50**（`test@local` 的 10 条正是 `#24`/`#25`/`#26` 的 Q&A 实现）
   - 谢守航 = `kl1h` **26**
   - PO = `universe` 41 + `Bugmageddon` 15 = **56**
-- 「有实质意见的 Review」定义为**评审正文 > 200 字**。
+- 「有实质意见的 Review」定义为**评审正文 > 200 字符**（本报告所有「字符数」均按 `body.length` 计，汉字与标点各计 1）。
 - 「参与 Review 的 PR 数」按 PR 去重：同一人在同一 PR 上多次评审只计 1 个。
 
 > **口径勘误**：任务卡初始给定的合计 165 是建卡时未 `git fetch` 的旧快照，已弃用；本表全部采用 `e41c1c6` 上的实测值 200。复现：`git shortlog -sne --no-merges origin/develop`。
@@ -90,7 +90,7 @@
 | PR | 作者 | 评审人 | 评审意见摘要 | 作者的修改 | 修改提交 |
 | --- | --- | --- | --- | --- | --- |
 | [#125](https://github.com/hbuas-se-2026fall/cs2411-team04-campus-overflow/pull/125) 课程页浏览与加入课程（#110） | 王子昂 | kl1h | 复审时逐项核对：卡面第 3 条已改为「前端兜底后端 409 ID-2005；后端幂等改造见 tech-debt A13」；`docs/tech-debt.md` 新增 A13，描述与后端实际行为一致；PR Labels（`ctx:frontend`、`ctx:identity`）与 Milestone（Sprint 5）补齐；CI 全绿（后端 2m5s、前端 19s、进度检查 5s）。另留 3 条非阻断项：`api.myCourses` 未使用、成员数 N+1 请求、tab 缺 `aria-controls` | 按评审补齐 Labels / Milestone，改写卡面第 3 条，并在 `docs/tech-debt.md` 新增 A13「课程 join 非幂等」技术债 | `642ed05a` `docs: 记录课程 join 非幂等技术债 (#110)` |
-| [#128](https://github.com/hbuas-se-2026fall/cs2411-team04-campus-overflow/pull/128) 编辑问题与回答（#111） | 王子昂 | kl1h | 1219 字评审，结论 Approve。核对通过：`api.editQuestion` / `api.editAnswer` 对接 `PUT /v1/questions/{id}`、`PUT /v1/answers/{id}`；权限直接用后端 `permissions.canEdit` 而非前端自判；PUT 整体替换且编辑态预填原始 Markdown；保存后重新 `load()`；Markdown 预览用 `React.lazy` 避免主 chunk 膨胀。提出 2 条非阻断问题：① 问题与回答两种编辑态可同时打开且共享 `saving` / `editError`；② 保存成功但刷新失败时错误不可见（`error` 仅在 `!q` 分支渲染）。另建议前端提前拦截空标题 / 空标签 | 评审结论为 Approve，两条问题均为非阻断、留待后续处理，本 PR 无后续修改提交 | —（无后续提交，建议项转入后续迭代） |
+| [#128](https://github.com/hbuas-se-2026fall/cs2411-team04-campus-overflow/pull/128) 编辑问题与回答（#111） | 王子昂 | kl1h | 评审正文 **1350 字符（455 个汉字）**，结论 Approve。核对通过：`api.editQuestion` / `api.editAnswer` 对接 `PUT /v1/questions/{id}`、`PUT /v1/answers/{id}`；权限直接用后端 `permissions.canEdit` 而非前端自判；PUT 整体替换且编辑态预填原始 Markdown；保存后重新 `load()`；Markdown 预览用 `React.lazy` 避免主 chunk 膨胀。提出 2 条非阻断问题：① 问题与回答两种编辑态可同时打开且共享 `saving` / `editError`；② 保存成功但刷新失败时错误不可见（`error` 仅在 `!q` 分支渲染）。另建议前端提前拦截空标题 / 空标签 | 评审结论为 Approve，两条问题均为非阻断、留待后续处理，本 PR 无后续修改提交 | —（无后续提交，建议项转入后续迭代） |
 
 评审原文可用以下命令复核：
 
@@ -139,5 +139,5 @@ gh pr view 128 --repo hbuas-se-2026fall/cs2411-team04-campus-overflow --json rev
 
 - **事实**：`#66`（PR #93）中 `SearchIndexProjector.on(ContentDeletedEvent)` 在 `targetType != QUESTION` 时直接返回，导致**回答被删除时搜索索引的 `answer_count` 只增不减**。
 - **影响**：`answer_count` 同时参与「未回答」筛选（`answer_count = 0`）与热度排序（第二关键字 `answer_count DESC`），计数失真会同时让筛选失效、排序失真；而 Q&A 侧 `AnswerCommandService.delete` 已经减过计数，搜索投影这份副本不同步就造成同一份数据两处不一致。
-- **评审与修改**：PO 给出 4347 字评审意见；作者（kl1h）补了 1 行实现（改为 `index.adjustAnswerCount(e.questionId(), -1, e.occurredAt())`）+ 1 条测试 `deletedAnswerDecrementsAnswerCount`，并刻意让 `deleted()` 构造器中 `targetId` 与 `questionId` 取不同值，防止「误用 targetId」测不出来。
+- **评审与修改**：PO 给出 **4796 字符（1188 个汉字）** 的评审意见（`CHANGES_REQUESTED`）；作者（kl1h）补了 1 行实现（改为 `index.adjustAnswerCount(e.questionId(), -1, e.occurredAt())`）+ 1 条测试 `deletedAnswerDecrementsAnswerCount`，并刻意让 `deleted()` 构造器中 `targetId` 与 `questionId` 取不同值，防止「误用 targetId」测不出来。
 - **教训**：跨上下文的冗余副本必须成对维护；测试夹具要让关键字段取值可区分，否则断言会通过而缺陷仍在。
