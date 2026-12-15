@@ -5,10 +5,9 @@
 状态：`docs/defense/D4-测试报告.md`（表 12–表 17 全填）+ `docs/defense/D4-coverage/`（4 个 domain 模块 JaCoCo HTML 归档），纯文档改动
 卡在哪：无阻塞。
 下一步：
-- 已提 PR #153（正文 `Closes #148` + `Refs #71`），等待评审合并
+- 已提 PR #153（正文 `Closes #148` + `Refs #71`），评审意见已按 3 条修正（提交 `8b235f4` 后 rebase 到 `develop@1c70a24`），等待合并
 - 已把看板卡片手动拖到「待评审」
 - 测试基线未变（本次纯文档改动，未重跑后端测试；前端 `vitest run` 本地复核 88 passed）：后端 388 单元 + 3 集成，见 `docs/status.md`
-- 评审通过后按意见修正：表 13 覆盖率统一 12-15 值；口径注补充 `-DskipITs` 与「63 份 surefire 不含 failsafe」
 
 ## 已完成
 
