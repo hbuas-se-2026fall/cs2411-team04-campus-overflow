@@ -18,7 +18,7 @@
 - **优先级**：产品功能中仅 `PB-05` / `PB-12` 按指导书标 `Must`；`#64` / `#65` 正文明确为 `Could`，`#70` / `#122`（PB-44）为 `Should`，其余核心交付为 `Should`；答辩物料（`#71` / `#123` / `#145`–`#149`）按模板必交标 `Must（答辩必交）`，不参与产品功能 MoSCoW 排序。
 - `#122` 是 `#70` 的重复卡（Grafana 面板建了两次），保留在表 5 中以便 65 个 Issue 全覆盖，状态标为「已完成（重复卡）」。
 
-## 统计（表 5 · 65 个既有 Issue）
+## 统计（表 5 + 表 5B = 70 个 Issue）
 
 | Sprint | Issue 数 | 已关闭 | 未关闭 | 故事点估算 |
 | --- | ---: | ---: | ---: | ---: |
@@ -27,11 +27,14 @@
 | Sprint 3 | 8 | 8 | 0 | 30 |
 | Sprint 4 | 21 | 21 | 0 | 73 |
 | Sprint 5 | 16 | 14 | 2 | 53 |
-| **合计** | **65** | **63** | **2** | **205** |
+| 表 5B（新增答辩卡） | 5 | 0 | 5 | 25 |
+| **合计** | **70** | **63** | **7** | **230** |
+
+> Sprint 5 的 53 分含重复卡 `#122` 的 1 分；表 5B 为 25 分；70 个 Issue 故事点合计 230 分。
 
 ## 表 5 · 65 个既有 Issue（卡面口径）
 
-| ID | 用户故事 | 验收标准（Given-When-Then） | 优先级（MoSCoW） | 故事点 | Sprint | 状态 | 负责人 | Issue |
+| ID | 用户故事 | 验收标准（Given-When-Then；按 Issue 原文摘录） | 优先级（MoSCoW） | 故事点 | Sprint | 状态 | 负责人 | Issue |
 | --- | --- | --- | --- | ---: | --- | --- | --- | --- |
 | T1-01 | 值对象：MarkdownBody 与 Tags | 1. `QuestionTest$Posting` 的 4 个测试全绿，其中 `tagsAreNormalizedAndDeduplicated` 依赖本任务的 `Tags.names()`<br>2. `Tags.names()` 返回小写、去重、保持首次出现顺序的字符串列表：`#Java, java, Spring-Boot` → `[java, spring-boot]`<br>3. 新增 `MarkdownBodyTest` 覆盖长度边界： - 问题正文 19 字符 → 抛 `QA-1002`；20 字符 → 通过 - 回答正文 9 字符 → 抛 `QA-1002`；10 字符 → 通过 - 首尾空白被 `strip()` 去掉<br>4. **不需要**让整个 `QuestionTest` 全绿——那依赖 `#5` 的 `Question.post()` | Should | 3 | S1 | 已完成 | PO（Bugmageddon） | [#4](https://github.com/hbuas-se-2026fall/cs2411-team04-campus-overflow/issues/4) |
 | T1-02 | Question 聚合：post/edit/softDelete | 1. `QuestionTest` 的 Posting / Editing 相关测试全绿<br>2. 标题 9 字符 → `QA-1001`；151 字符 → `QA-1001`<br>3. 标签 0 个或 6 个 → `QA-1005`<br>4. 非作者且非课程管理者编辑 → 403 `QA-3002`<br>5. 已删除的问题不能被编辑或回答 → `QA-1020`<br>6. 作者删除已有回答的问题 → 422 `QA-1013` | Should | 3 | S1 | 已完成 | 代一鸣 | [#5](https://github.com/hbuas-se-2026fall/cs2411-team04-campus-overflow/issues/5) |
@@ -101,7 +104,7 @@
 
 ## 表 5B · 5 张新增答辩物料 Issue
 
-| ID | 用户故事 | 验收标准（Given-When-Then） | 优先级（MoSCoW） | 故事点 | Sprint | 状态 | 负责人 | Issue |
+| ID | 用户故事 | 验收标准（Given-When-Then；按 Issue 原文摘录） | 优先级（MoSCoW） | 故事点 | Sprint | 状态 | 负责人 | Issue |
 | --- | --- | --- | --- | ---: | --- | --- | --- | --- |
 | S5-16 | 答辩物料 D3：敏捷过程证据包（product backlog + 燃尽图 + 补 sprint 表） | 1. `docs/defense/D3-agile/product-backlog.md` 存在，9 列齐全，覆盖全部 65 个 Issue<br>2. `docs/defense/D3-agile/burndown/` 下有 ≥5 张燃尽图（sprint-0 ~ sprint-4）<br>3. `docs/scrum/sprint-0.md` ~ `sprint-4.md` 每份都有表 7 / 表 8 / 表 9 / 表 10<br>4. **零编造**：所有日期、Issue 编号、PR 编号都能在仓库或 GitHub 上查到<br>5. 纯文档改动，不碰 `.java` / `.yml` / `.sql`<br>6. PR 描述写 `Refs #71`（**不是 `Closes`**——`#71` 是 PO 的卡，你只做其中 D3 一块）<br>7. 更新 `docs/progress/tourbillion-ang.md` | Must（答辩必交） | 5 | S5 | 未完成 | 王子昂 | [#145](https://github.com/hbuas-se-2026fall/cs2411-team04-campus-overflow/issues/145) |
 | S5-17 | 答辩物料 D2 第4章：系统设计（4 张图 + 6 张表） | 1. `docs/defense/D2-第4章-系统设计.md` 存在，4.1 ~ 4.6 六节齐全<br>2. **4 张图全部生成**（图 4-1 架构图 / 图 4-2 ER 图 / 图 4-3 发件箱时序 / 图 4-4 声誉时序），PNG 存 `docs/defense/D2-第4章-assets/`<br>3. **6 张表全部填写**（表 4-1 ~ 表 4-7，其中 4-6/4-7 是两篇 ADR）<br>4. 架构图与 `backend/` 实际模块结构一致（**抽查 3 处**：模块名、依赖方向、层名）<br>5. ER 图与 5 个迁移 SQL 一致（**抽查 3 处**：字段名、唯一键、外键）<br>6. 纯文档改动，不碰 `.java` / `.yml` / `.sql`<br>7. PR 描述写 `Refs #71`（**不是 `Closes`**——`#71` 是 PO 的卡，你只做第 4 章）<br>8. 更新 `docs/progress/qwerbnmv.md` | Must（答辩必交） | 5 | S5 | 未完成 | 代一鸣 | [#146](https://github.com/hbuas-se-2026fall/cs2411-team04-campus-overflow/issues/146) |

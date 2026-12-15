@@ -48,5 +48,6 @@
 <circle cx="908.0" cy="340.5" r="5" fill="#ffffff" stroke="#1772f6" stroke-width="3"/>
 <text x="908.0" y="328.5" text-anchor="middle" font-family="Arial, sans-serif" font-size="13" font-weight="700" fill="#1772f6">8</text>
 <text x="908.0" y="470" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" fill="#374151">12-02</text>
-<text x="82" y="534" font-family="Microsoft YaHei, PingFang SC, Noto Sans SC, sans-serif" font-size="11.5" fill="#6b7280">数据源：docs/scrum/sprint-4.md §5（12-02 快照，22 卡口径）；当前 Sprint 4 里程碑为 21 卡，历史曲线未重算。</text>
+<text x="82" y="534" font-family="Microsoft YaHei, PingFang SC, Noto Sans SC, sans-serif" font-size="11.5" fill="#6b7280">数据源：docs/scrum/sprint-4.md §5（12-02 快照，22 卡口径）；原表止于 12-02；</text>
+<text x="82" y="552" font-family="Microsoft YaHei, PingFang SC, Noto Sans SC, sans-serif" font-size="11.5" fill="#6b7280">#61 于 12-03、#91 于 12-04 关闭，其余后续关闭/移出，#71 移入 Sprint 5 仍开放；当前 21 卡，历史未重算。</text>
 </svg>
