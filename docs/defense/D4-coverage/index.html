@@ -30,17 +30,17 @@
 </thead>
 <tbody>
 <tr><td><a href="co-identity-domain/index.html">co-identity-domain</a>（Identity 身份与认证）</td><td class="num">17</td><td class="num">77.86%</td><td>未采集</td><td class="pass">通过</td></tr>
-<tr><td><a href="co-qa-domain/index.html">co-qa-domain</a>（Q&amp;A 问答核心）</td><td class="num">61</td><td class="num">88.26%</td><td>未采集</td><td class="pass">通过</td></tr>
+<tr><td><a href="co-qa-domain/index.html">co-qa-domain</a>（Q&amp;A 问答核心）</td><td class="num">61</td><td class="num">89.14%</td><td>未采集</td><td class="pass">通过</td></tr>
 <tr><td><a href="co-reputation-domain/index.html">co-reputation-domain</a>（Reputation 声誉与激励）</td><td class="num">15</td><td class="num">71.95%</td><td>未采集</td><td class="pass">通过</td></tr>
-<tr><td><a href="co-discovery-domain/index.html">co-discovery-domain</a>（Discovery 内容发现）</td><td class="num">68</td><td class="num">95.88%</td><td>未采集</td><td class="pass">通过</td></tr>
+<tr><td><a href="co-discovery-domain/index.html">co-discovery-domain</a>（Discovery 内容发现）</td><td class="num">68</td><td class="num">96.26%</td><td>未采集</td><td class="pass">通过</td></tr>
 </tbody>
 </table>
 
 <div class="note">
 <p><strong>口径说明</strong></p>
 <ul>
-<li>表中「行覆盖率」是 2026-12-06 采集、写进 <code>docs/reports/coverage.md</code> 与任务卡 <code>#148</code> 的数字，<strong>本报告正文（表 13）沿用同一口径</strong>，便于逐项对照。</li>
-<li>本目录的四份 JaCoCo HTML 是 2026-12-15 本地 <code>mvn -B -f backend/pom.xml clean verify -DskipITs -Djacoco.skip=false</code> 产出的归档。当次实测行覆盖率为 identity 77.86% / qa 89.14% / reputation 71.95% / discovery 96.26%（qa、discovery 较 12-06 略有上升），各模块 index.html 显示的是当次数字。</li>
+<li>表中「行覆盖率」是 2026-12-15 本地复跑采集、与 <strong>本报告正文（表 13）同一口径</strong>的数字；各模块 index.html 显示的是当次数字。<code>docs/reports/coverage.md</code> 与任务卡 <code>#148</code> 记的是 2026-12-06 旧值（qa 88.26% / discovery 95.88%），差异见正文口径说明。</li>
+<li>本目录的四份 JaCoCo HTML 是 2026-12-15 本地 <code>mvn -B -f backend/pom.xml clean verify -DskipITs -Djacoco.skip=false</code> 产出的归档，表中四个数字即取自该次产物（identity 77.86% / qa 89.14% / reputation 71.95% / discovery 96.26%）。</li>
 <li><strong>分支覆盖率未采集为门禁指标</strong>：JaCoCo 报告页的 Branch 一列是当次执行的全部用例（含 <code>*-application</code> 单测对 domain 类的覆盖）快照，本项目从未把分支覆盖率纳入门槛，<code>docs/reports/coverage.md</code> 也没有记录该指标，因此表 13 该列如实写「未采集」。</li>
 <li>CI 的 <code>backend-test-reports</code> 构件只归档 <code>**/target/*-reports/*.xml</code>（surefire/failsafe 的测试 XML，见 <code>.github/workflows/ci.yml</code> 的「归档测试报告」步骤），<strong>不含 JaCoCo HTML</strong>；本归档是本地复跑生成的。</li>
 </ul>
