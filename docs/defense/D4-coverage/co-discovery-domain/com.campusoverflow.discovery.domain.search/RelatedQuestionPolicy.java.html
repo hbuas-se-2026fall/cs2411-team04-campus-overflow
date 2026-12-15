@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="zh"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>RelatedQuestionPolicy.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">Discovery 内容发现 :: domain（纯 Java）</a> &gt; <a href="index.source.html" class="el_package">com.campusoverflow.discovery.domain.search</a> &gt; <span class="el_source">RelatedQuestionPolicy.java</span></div><h1>RelatedQuestionPolicy.java</h1><pre class="source lang-java linenums">package com.campusoverflow.discovery.domain.search;
+
+import java.util.Comparator;
+import java.util.List;
+
+/**
+ * 相关问题推荐（规则引擎，非 AI）：按标签集合的 Jaccard 相似度排序，
+ * J(A,B) = |A∩B| / |A∪B|；相似度相同则得分高、已采纳者优先。
+ */
+public final class RelatedQuestionPolicy {
+
+    private RelatedQuestionPolicy() {
+    }
+
+    /**
+     * Jaccard 相似度：J(A,B) = |A∩B| / |A∪B|，其中 |A∪B| = |A| + |B| − |A∩B|。
+     *
+     * &lt;p&gt;分母为 0 时返回 {@code 0.0}：这种情况只会出现在两个问题都没有标签，
+     * 此时「相似度」在数学上无定义，业务上按「没有任何相似」处理，避免除零异常。
+     *
+     * @param shared 两个标签集合的交集大小
+     * @param sizeA  集合 A（候选问题的标签数）
+     * @param sizeB  集合 B（当前问题的标签数）
+     */
+    public static double jaccard(int shared, int sizeA, int sizeB) {
+<span class="fc" id="L26">        int union = sizeA + sizeB - shared;</span>
+<span class="fc bfc" id="L27" title="All 2 branches covered.">        if (union &lt;= 0) {</span>
+<span class="fc" id="L28">            return 0.0;</span>
+        }
+<span class="fc" id="L30">        return (double) shared / union;</span>
+    }
+
+    /**
+     * 按相似度对候选问题排序并截取前 {@code limit} 条。
+     *
+     * &lt;p&gt;排序规则（逐级生效，上一级相等才看下一级）：
+     * &lt;ol&gt;
+     *   &lt;li&gt;Jaccard 相似度降序 —— 标签越接近越相关&lt;/li&gt;
+     *   &lt;li&gt;得分降序 —— 同样相关时，社区认可度高的优先&lt;/li&gt;
+     *   &lt;li&gt;已采纳优先 —— 再相同时，问题已有被采纳的答案说明它有确定结论，更值得推荐&lt;/li&gt;
+     * &lt;/ol&gt;
+     *
+     * &lt;p&gt;为什么把 {@code ownTagCount} 作为参数传入而不在这里算：调用方（查询服务）已经知道
+     * 当前问题的标签列表，传长度比再传来一个集合更省。候选的 {@code tagCount} 则来自投影表。
+     */
+    public static List&lt;SearchIndex.RelatedCandidate&gt; rank(List&lt;SearchIndex.RelatedCandidate&gt; candidates, int ownTagCount,
+                                                          int limit) {
+<span class="fc bfc" id="L48" title="All 6 branches covered.">        if (candidates == null || candidates.isEmpty() || limit &lt;= 0) {</span>
+<span class="fc" id="L49">            return List.of();</span>
+        }
+<span class="fc" id="L51">        return candidates.stream()</span>
+<span class="fc" id="L52">                .sorted(Comparator</span>
+<span class="fc" id="L53">                        .comparingDouble((SearchIndex.RelatedCandidate c) -&gt;</span>
+<span class="fc" id="L54">                                jaccard(c.sharedTags(), c.tagCount(), ownTagCount))</span>
+<span class="fc" id="L55">                        .reversed()</span>
+<span class="fc" id="L56">                        .thenComparing(Comparator.comparingInt(SearchIndex.RelatedCandidate::score).reversed())</span>
+<span class="fc" id="L57">                        .thenComparing(SearchIndex.RelatedCandidate::accepted, Comparator.reverseOrder())</span>
+<span class="fc" id="L58">                        .thenComparingLong(SearchIndex.RelatedCandidate::questionId))</span>
+<span class="fc" id="L59">                .limit(limit)</span>
+<span class="fc" id="L60">                .toList();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

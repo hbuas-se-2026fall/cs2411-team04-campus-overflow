@@ -1,15 +1,23 @@
 # 代一鸣（qwerbnmv）的进度
 
 最后更新：2026-12-15
-当前任务：`#146` S5-17 答辩物料 D2 第 4 章系统设计 — 正文与 4 张图已完成，待提 PR
-状态：`docs/defense/D2-第4章-系统设计.md`（4.1–4.6 六节齐全）+ `docs/defense/D2-第4章-assets/` 4 张 PNG，纯文档改动
+当前任务：`#148` S5-19 答辩物料 D4 测试报告 — 正文与 JaCoCo 归档已完成，待提 PR
+状态：`docs/defense/D4-测试报告.md`（表 12–表 17 全填）+ `docs/defense/D4-coverage/`（4 个 domain 模块 JaCoCo HTML 归档），纯文档改动
 卡在哪：无阻塞。
 下一步：
-- 提交 `#146` 的 PR（正文写 `Closes #146` 关闭本卡，另写 `Refs #71`——`#71` 是 PO 的答辩物料总卡，不关闭它）
+- 提交 `#148` 的 PR（正文写 `Closes #148` 关闭本卡，另写 `Refs #71`——`#71` 是 PO 的答辩物料总卡，不关闭它）
 - 提交 PR 后把看板卡片手动拖到「待评审」
-- 测试基线未变（本次纯文档改动，未重跑测试）：后端 388 单元 + 3 集成，见 `docs/status.md`
+- 测试基线未变（本次纯文档改动，未重跑后端测试；前端 `vitest run` 本地复核 88 passed）：后端 388 单元 + 3 集成，见 `docs/status.md`
 
 ## 已完成
+
+- **2026-12-15**：`#148` S5-19 答辩物料 D4「测试报告」（表 12–表 17 + JaCoCo 归档，纯文档 PR）
+  - 交付：`docs/defense/D4-测试报告.md`（5.1 测试层次与工具 / 5.2 测试概况 / 5.3 单元测试用例 / 5.4 集成测试用例 / 5.5 端到端测试 / 5.6 缺陷统计 / 5.7 持续集成 / 5.8 已知质量问题 / 5.9 结论）+ `docs/defense/D4-coverage/`（4 个 domain 模块 JaCoCo HTML + 顶层 `index.html` 导航，共 174 个文件）
+  - 单元测试 **388 例**（12 模块逐个列出，2026-12-14 CI run `49289338495` 口径，2026-12-15 本地 `mvn clean verify -DskipITs` 复算仍 388）；集成测试 3 例全列；覆盖率四模块按 2026-12-06 口径（77.86 / 88.26 / 71.95 / 95.88），**分支覆盖率如实写「未采集」**
+  - 表 16 按任务卡**方式 A**如实写：未引入浏览器级 E2E（无 `e2e/` 目录、无「4 条旅程 × 10 次通过」记录），端到端由 `CampusOverflowFlowIT` 3 例 + `docs/demo.md` 手工脚本覆盖，并列入已知质量问题 G1，零伪造
+  - 表 17 缺陷统计按实测仅 2 张 `type:bug` Issue（`#80`、`#42`），按 Issue 正文拆为 6 个问题分档（致命 1 / 严重 2 / 一般 3 / 轻微 0）；任务卡写 `#80`「6 个问题」与 Issue 正文「5 个问题」不符，已在「口径与核对说明」记录
+  - 持续集成一节用 `docs/reports/ci-history.md` 的 198 次 run / 90.4%（179 成功、15 失败、4 取消）；结论区分硬门禁与软门禁（`ci.yml:70-74` protect-develop 无 `required_status_checks`，CI 红不阻止合并），并引用 `AGENTS.md` §7.7 门禁红线与 PR #88 假绿 7 天 / PR #103 收回的历史
+  - JaCoCo HTML：CI 的 `backend-test-reports` 只归档测试 XML、不含 JaCoCo HTML，故从本地 `mvn -B -f backend/pom.xml clean verify -DskipITs -Djacoco.skip=false`（`BUILD SUCCESS`，32.628 s）生成的 4 个 domain 报告复制归档
 
 - **2026-12-15**：`#146` S5-17 答辩物料 D2 第 4 章「系统设计」（4 张图 + 6 张表，纯文档 PR）
   - 交付：`docs/defense/D2-第4章-系统设计.md`（4.1 架构设计 / 4.2 技术选型 / 4.3 数据模型 / 4.4 接口设计 / 4.5 关键流程时序 / 4.6 架构决策记录），配图 4 张存 `docs/defense/D2-第4章-assets/`（`fig-4-1-architecture.png` / `fig-4-2-er.png` / `fig-4-3-outbox-sequence.png` / `fig-4-4-vote-reputation.png`）
