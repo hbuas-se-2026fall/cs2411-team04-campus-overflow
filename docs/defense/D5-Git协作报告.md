@@ -24,7 +24,9 @@
 | `protect-main` | `refs/heads/main` | 禁止删除分支、禁止强推（non-fast-forward）、必须走 PR 且 ≥ 1 个审批 | 0 |
 | `protect-develop` | `refs/heads/develop` | 同上三项，配置完全一致 | 0 |
 
-![Rulesets：protect-main 与 protect-develop](screens/01-rulesets.png)
+![Rulesets：protect-main 规则集详情](screens/01-rulesets.png)
+
+![Rulesets：protect-develop 规则集详情](screens/01b-rulesets-develop.png)
 
 > 截图位置：**管理员**在 `Settings → Rules → Rulesets`；**非管理员**（本组成员为 write 权限）设置页看不到这一项，
 > 但规则页本身可直接访问：
@@ -101,9 +103,11 @@ gh pr view 128 --repo hbuas-se-2026fall/cs2411-team04-campus-overflow --json rev
 
 ![Insights · Contributors](screens/02-insights-contributors.png)
 
-![Insights · Commit activity](screens/03-insights-commit-activity.png)
+![Insights · Commits（提交频次）](screens/03-insights-commit-activity.png)
 
-（GitHub `Insights → Contributors` 与 `Insights → Commit activity` 两张截图。）
+（GitHub `Insights → Contributors` 与 `Insights → Commits`（提交频次，原 Commit activity）两张截图。）
+
+> **图与表 19 的口径差异**：Contributors 图里代一鸣显示 **40**，与表 19 的 **50** 并存是两条统计口径不同、非数据错误。图按 GitHub 账号归因，只计入「提交 author 邮箱 == 账号已验证邮箱」的提交；代一鸣名下 `test@local`（占位邮箱，未绑定任何账号）的 10 条在图里不计入，故图为 `qwerbnmv 37 + dym 3 = 40`，表为 `37 + 10 + 3 = 50`。复现：`git log origin/develop --no-merges --format='%ae %an' | sort | uniq -c`。
 
 **按周统计**（`git log origin/develop --no-merges --format=%ad --date=short`，按周一起算，合计 200）：
 
