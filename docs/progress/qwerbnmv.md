@@ -1,15 +1,26 @@
 # 代一鸣（qwerbnmv）的进度
 
-最后更新：2026-12-11
-当前任务：`#70` T5-13 Grafana 运行健康看板 — 配置与端到端验证已完成，待提 PR
-状态：6 个面板全部有数据，阈值已实测生效，截图已存 `docs/reports/`
+最后更新：2026-12-15
+当前任务：`#146` S5-17 答辩物料 D2 第 4 章系统设计 — 正文与 4 张图已完成，待提 PR
+状态：`docs/defense/D2-第4章-系统设计.md`（4.1–4.6 六节齐全）+ `docs/defense/D2-第4章-assets/` 4 张 PNG，纯文档改动
 卡在哪：无阻塞。
 下一步：
-- 提交 `#70` 的 PR（`Closes #70`）
-- 当前测试基线：**后端全量 370 个**（`co-discovery-application` 80、`co-discovery-interfaces` 28、`co-discovery-domain` 63、`co-qa-application` **45**、`co-qa-domain` **61**、`co-qa-infrastructure` **4**、`co-reputation-application` 27、`co-reputation-domain` 15、`co-identity-application` **27**、`co-identity-domain` 17、`co-shared-kernel` 2、`ArchitectureTest` 1）；**前端 84 个**（`markdown` 29、`unreadStream` 15、`unreadCount` 12、`AdminPage` 18、`ConfirmDialog` 10）
-- 当前测试基线：**后端全量 370 个**（`co-discovery-application` 80、`co-discovery-interfaces` 28、`co-discovery-domain` 63、`co-qa-application` **45**、`co-qa-domain` **61**、`co-qa-infrastructure` **4**、`co-reputation-application` 27、`co-reputation-domain` 15、`co-identity-application` **27**、`co-identity-domain` 17、`co-shared-kernel` 2、`ArchitectureTest` 1）；**前端 84 个**（`markdown` 29、`unreadStream` 15、`unreadCount` 12、`AdminPage` 18、`ConfirmDialog` 10）
+- 提交 `#146` 的 PR（正文写 `Refs #71`，不是 `Closes`——`#71` 是 PO 的卡，本卡只做第 4 章）
+- 提交 PR 后把看板卡片手动拖到「待评审」
+- 测试基线未变（本次纯文档改动，未重跑测试）：后端 388 单元 + 3 集成，见 `docs/status.md`
 
 ## 已完成
+
+- **2026-12-15**：`#146` S5-17 答辩物料 D2 第 4 章「系统设计」（4 张图 + 6 张表，纯文档 PR）
+  - 交付：`docs/defense/D2-第4章-系统设计.md`（4.1 架构设计 / 4.2 技术选型 / 4.3 数据模型 / 4.4 接口设计 / 4.5 关键流程时序 / 4.6 架构决策记录），配图 4 张存 `docs/defense/D2-第4章-assets/`（`fig-4-1-architecture.png` / `fig-4-2-er.png` / `fig-4-3-outbox-sequence.png` / `fig-4-4-vote-reputation.png`）
+  - 图 4-1 依据 `backend/` 下 **27 个 `pom.xml`** 与 `ArchitectureTest` 8 条规则绘制（4 上下文 × 6 模块 = 24，加 `co-shared-kernel`、`co-bootstrap`、`backend/pom.xml` = 27）
+  - 图 4-2 依据 **5 个 init 迁移 SQL** 绘制，共 **19 张表**（platform 3 / identity 3 / qa 6 / reputation 4 / discovery 3）；实测全库 `FOREIGN KEY`/`REFERENCES` 出现 **0 次**，跨上下文全部为逻辑引用；3 个幂等唯一键已单独标红（`processed_event(event_id, consumer)`、`rep_ledger(event_id, user_id, reason)`、`dis_notification(source_event_id, recipient_id)`）
+  - 图 4-3 / 图 4-4 依据真实代码绘制：`QuestionCommandService.post` → `OutboxIntegrationEventPublisher`（`@Transactional(MANDATORY)`，只 INSERT）→ `OutboxRelay`（500ms、`FOR UPDATE SKIP LOCKED`、100 条/批、30s 租约、指数退避、10 次死信、7 天清理）→ `SearchIndexProjector`；`VoteService.cast` → `ReputationEventHandlers` → `ReputationLedgerService.record`（`ledger.exists` 先查重 + 账本唯一键兜底）→ `LeaderboardService`（`processed.markProcessed(eventId, "LEADERBOARD")` + Redis ZSET `lb:week/month/term`）
+  - 表 4-4 直接引用 `docs/错误码对照表.md` 未重扫；**该表表头现口径是 64 个唯一码 / 92 处抛出点（2026-12-10 扫描，基线 `develop@4b0fda4`）**，卡面写的 62 / 90 是 12-05 旧数字，正文按现行口径并注明差异；`QA-1018`（404 却用 `1xxx` 段）如实保留并标 ⚠️
+  - 表 4-2 的 107 处待实现：`git grep -n "UnsupportedOperationException(.TODO" 0128278 -- "backend/*.java"` 实测 **107 行 / 32 文件**（`co-qa-domain` 18、`co-qa-application` 18、`co-reputation-domain` 21、`co-reputation-application` 18、`co-discovery-domain` 7、`co-discovery-application` 25）；当前 `develop` 上 0 处
+  - 表 4-5 从 15 个 Controller 挑 10 个端点（跨 Identity / Q&A / Reputation / Discovery），逐个用 `@RequestMapping` + 方法注解核对；表 4-6 / 4-7 按「背景 / 决策 / 备选方案 / 后果」四段摘录 ADR-002 与 ADR-009，ADR-009 的「状态更新（2026-12-03）」并入决策与后果段
+  - 一处如实披露的口径不一致：`ReputationEventHandlers` 的每日上限用 UTC 日界（`utcDayStart()`），而 `docs/ddd/统一语言.md` 写「按北京时间」，已在 4.5.2 的说明段注明
+  - 未标注「推测」：章节内版本、数量、字段、路径、数值均核对到源码 / 迁移 SQL / 配置文件；口径与核对说明单列在正文末尾
 
 - **2026-12-11**：`#70` T5-13 Grafana 运行健康看板（PB-42，Should）
   - **卡面给的配置写法在 Spring Boot 3.4.5 上根本不生效**，这是本卡最重要的发现。卡面要求开 `management.metrics.web.server.request.autotime.percentiles-histogram`，实测指标类型仍是 `# TYPE http_server_requests_seconds summary`、`_bucket` 行数 = 0，P95 面板永远 No data
