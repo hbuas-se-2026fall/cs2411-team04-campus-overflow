@@ -10,16 +10,20 @@
 
 ## 2026-12-15 · #154 演示种子数据补到 20 个问题
 
-- 改动仅 `backend/co-bootstrap/src/main/java/com/campusoverflow/bootstrap/demo/DemoDataSeeder.java`：
+- 代码改动仅 `DemoDataSeeder.java`；同时更新 `docs/demo.md`、`docs/demo-声誉.md` 的演示口径：
   - 新增第二门课程 `CS2002 操作系统`
   - 问题 3 → 20 个（新增 17 个），标签覆盖 ≥5 种、课程 2 门
-  - 每个问题至少 1 个回答；4 个问题有已采纳答案；2 个问题带悬赏（q2 50 分、q4 30 分）
+  - 每个问题至少 1 个回答；4 个问题有已采纳答案
+  - 4 个悬赏：q2 50 分 / q4 30 分已结算（AWARDED）；q9 / q16 各 30 分保留 OPEN
+  - 修复 PO 指出的悬赏筛选问题：`bounty_open=TRUE` 为 q9/q16，`仅看悬赏` API 返回 2 条
   - 触发回答、采纳、悬赏、评论 @ 等通知事件；回答者只用小明/小刚/王老师/李助教
   - 未改账号；未新增小红的被投票/被采纳；小红声誉保持 35；投票总数保持 3
 - 验证：
   - `mvn -B -f backend/pom.xml test -pl co-bootstrap -am "-Djacoco.skip=true"` → BUILD SUCCESS
   - `docker compose -f deploy/docker-compose.yml down -v` 后重新 `up -d --build`，日志显示“2 门课程、20 个问题、6 个账号”
-  - 首页 API `items=20 total=20`；数据库课程 2、已采纳 4、悬赏 2（均 AWARDED）、每题回答 1–2
+  - 首页 API `items=20 total=20`；数据库课程 2、已采纳 4、悬赏 4（2 AWARDED + 2 OPEN）、每题回答 1–2
+  - `仅看悬赏` API `total=2`；搜索索引 `dis_search_doc.bounty_open=1` 为 q9/q16
+  - 教师可用积分 860 / 冻结积分 60；`docs/demo.md` 已按此更新
   - 通知：小明 16 未读、小红 7 未读、小刚 13 未读（均 ≥3）
 
 ## 2026-12-14 · #145 D3 敏捷过程证据包

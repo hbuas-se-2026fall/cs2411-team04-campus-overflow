@@ -318,9 +318,12 @@ public class DemoDataSeeder implements ApplicationRunner {
                 容器共享宿主机内核，因此隔离边界比虚拟机弱，需要配合权限和 seccomp 等措施。
                 """);
 
-        // 让 4 个问题有已采纳答案（q1 是原有基线），并结算 q2 / q4 的悬赏；
+        // 4 个问题有已采纳答案（q1 基线 + q2/q4/q5）；q2/q4 的悬赏结算为 AWARDED，
+        // q9/q16 保留 OPEN，确保“仅看悬赏”有 2 条可演示结果。
         // 新问题不新增小红（2023002）的被投票 / 被采纳记录。
         bounties.open(teacher, q4, 30, 7);
+        bounties.open(teacher, q9, 30, 7);
+        bounties.open(teacher, q16, 30, 7);
         answers.accept(gang, q2, a2);
         answers.accept(ming, q4, a4);
         answers.accept(gang, q5, a5);

@@ -14,7 +14,7 @@
 # 1) MySQL + Redis
 docker compose -f deploy/docker-compose.yml up -d mysql redis
 
-# 2) 用 demo profile 起后端：自动写入 1 门课、6 个账号、3 个问题、1 个已有悬赏
+# 2) 用 demo profile 起后端：自动写入 2 门课、6 个账号、20 个问题、4 个已有悬赏（q2/q4 已结算，q9/q16 OPEN）
 mvn -B -f backend/pom.xml spring-boot:run -pl co-bootstrap -Dspring-boot.run.profiles=demo
 ```
 
@@ -74,7 +74,7 @@ SELECT user_id, badge_code FROM rep_badge;
 
 ## 2. 演示步骤
 
-> 全程用**新建的问题**演示，避免和种子数据里已有的悬赏（`q2`）冲突。
+> 全程用**新建的问题**演示，避免和种子数据里已有的悬赏（`q2`/`q4` 已结算，`q9`/`q16` 仍 OPEN）冲突。
 
 ### 步骤 1：学生 A 提问
 
@@ -105,7 +105,7 @@ SELECT user_id, badge_code FROM rep_badge;
 四步全做完，B 的声誉相对基线 **+10**（10 − 10 − 2 + 12）。
 
 - **校验**：`GET /api/v1/users/<B的id>/reputation/ledger` 里应有 4 条 `ANSWER_VOTE`
-  （只看 `ref_id` = **新建回答的 id** 的流水；种子数据里 `DemoDataSeeder:120` 也给 q1 的回答投过票，
+  （只看 `ref_id` = **新建回答的 id** 的流水；种子数据里 `DemoDataSeeder` 也给 q1 的回答投过票，
   那是另一个 `ref_id`，别一起数）
 - **答辩点**：改投**不是**「先扣再补两条流水」，而是**一条**按「新效果 − 旧效果」算的流水
   （`ReputationRulebook.voteDelta:33-35`；6 组用例见 `ReputationRulebookTest:13-20`）
@@ -125,8 +125,8 @@ SELECT user_id, badge_code FROM rep_badge;
 - **操作**：`T2001` 登录 → 打开刚才的问题 → 点「发起悬赏」→ 输入 `50`（范围 10–500）→ 默认 7 天
 - **看到**：问题页出现「悬赏 50 分」，状态 OPEN
 - **数字**：
-  - 教师 `availablePoints` **−50**（1000 → 950）
-  - 教师 `frozenPoints` **+50**（0 → 50）
+  - 教师 `availablePoints` **−50**（种子后 860 → 810）
+  - 教师 `frozenPoints` **+50**（种子后 60 → 110）
   - 教师 **`reputation` 不变**
 - **校验**：
   ```sql
@@ -144,7 +144,7 @@ SELECT user_id, badge_code FROM rep_badge;
 - **数字**（三件事同时发生）：
   1. B 的声誉 **+15**（采纳；自问自答为 0）
   2. B 的声誉再 **+50**（悬赏结算，以**声誉**形式入账，不是积分）
-  3. 教师的 `frozenPoints` **−50**（50 → 0），`availablePoints` 仍是 950 —— 这 50 分**没有**转进 B 的钱包
+  3. 教师的 `frozenPoints` **−50**（110 → 60），`availablePoints` 仍是 810 —— 这 50 分**没有**转进 B 的钱包
 - **徽章**：B 获得 `FIRST_ACCEPTED`（初露锋芒）；悬赏状态 `OPEN → AWARDED`
 - **预期总账**：若步骤 3 全部做完，B 的声誉相对基线为 **+75**
   （步骤 3 的 +10 + 采纳 +15 + 悬赏 +50）
@@ -173,7 +173,8 @@ SELECT user_id, badge_code FROM rep_badge;
 ## 3. 演示录音版（30 秒讲稿）
 
 > 「声誉只有两个来源：投票和采纳。赞 +10、踩 −2，改投按差值补；回答被采纳 +15，自问自答不算。
-> 教他认证只发徽章、不加分。悬赏是另一套货币：教师有 1000 分，发起悬赏时先冻结，采纳后这 50 分
+> 教他认证只发徽章、不加分。悬赏是另一套货币：教师开户 1000 分，演示开始时可用 860、冻结 60；
+> 发起悬赏时先冻结，采纳后这 50 分
 > 以声誉形式给获奖者、发起人的冻结分消失；到期没采纳就原路退回。
 > 所以一个人可以声誉很高但没积分，也可以花光积分而声誉不变 —— 这是两个独立的钱包。」
 
