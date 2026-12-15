@@ -16,11 +16,15 @@
 | 非合并提交 | **165 个**（口径见 §4 注） | `git shortlog -sne --no-merges` |
 | 已关闭 Issue | **63 个**（Sprint 1–5 合计 65 个，2 个仍开） | `gh issue list --state closed --limit 200` |
 
-**分支保护规则截图**（GitHub `Settings → Branches` → `main` 规则）：
+**分支保护规则截图**（GitHub `Settings → Rules → Rulesets`）：
 
-![main 分支保护规则](screens/01-branch-protection.png)
+![Rulesets：protect-main 与 protect-develop](screens/01-rulesets.png)
 
-> 截图要点：禁止直接推送（Require a pull request before merging）、要求至少 1 名非作者审批、禁止 force push。`develop` 由规则集 `protect-develop` 施加同样的约束。
+> 本仓库用的是 **Rulesets（规则集）**，不是经典分支保护：两条规则 `protect-main` 与 `protect-develop`，截图在
+> `Settings → Rules → Rulesets` 页面。经典分支保护接口 `/repos/{owner}/{repo}/branches/main/protection` 对本仓库返回 **404**，
+> 切勿按经典路径去找。
+>
+> 截图要点：Require a pull request before merging（禁止直接推送）、Require approvals ≥ 1、Block force pushes。
 
 ## 2. 分支策略
 
@@ -34,7 +38,7 @@
 
 1. 直推绕过评审与 CI 门禁，任何人都可能把未验证的代码送进主干；
 2. 「分支 → PR → 评审 → 合并」保证每次合入都有第二双眼睛和一条 CI 记录，出现回归时可精确定位到某个 PR；
-3. 分支保护从平台层面强制这一流程，不依赖自觉。
+3. 规则集（Rulesets）从平台层面强制这一流程，不依赖自觉。
 
 ## 3. 提交规范
 

@@ -1,10 +1,10 @@
 # 谢守航（kl1h）的进度
 
-最后更新：2026-12-14
+最后更新：2026-12-15
 当前任务：`#147` S5-18 答辩物料 D5 Git 协作报告 + D7 部署验证
-状态：D5 文字稿已完成；D7 步骤与记录模板已备，待实测
-卡在哪：3 张 GitHub 截图与 Ubuntu VM 部署需本人操作（AI 无法截图）
-下一步：补截图 + 实测 D7 后开 PR（`Refs #71`）
+状态：D5 / D7 文稿已完成，D7 引用 PO 的 `#69` 实测证据
+卡在哪：规则集截图与两张 Insights 截图需本人操作（AI 无法截图）
+下一步：补 3 张截图后在 PR #150 保留 `Refs #71`
 
 ## 2026-12-14（#147）
 
@@ -13,8 +13,12 @@
   - 表 20 用 `gh pr view 125/128 --json reviews,commits` 拉取原文：`#125` 复审通过 + 作者补 tech-debt A13（修改提交 `642ed05a`）；`#128` 为 1219 字 Approve 评审、2 条非阻断问题、无后续提交（如实标注）。
   - 复盘：`#77` 手动关闭事故（2026-11-30 06:42 本人误关，PO 于 07:33 与 12-01 两次手动拖看板卡补救，timeline 可查）+ PR #93 `answer_count` 评审（4347 字，补 1 行实现 + 1 条测试）。
   - **数据口径差异**：表 19 按建卡给定数字填写；另附 2026-12-14 复核注——`git shortlog -sne --no-merges origin/develop`（develop=`e41c1c6`）实测非合并提交 **200**（王子昂 68 / 代一鸣 50 / 本人 26 / PO 56），与建卡 165 的差异来自统计副本与时点，两口径命令均写入报告、可复现。
-- 新建 `docs/defense/D7-部署验证/部署记录.md`：部署命令、6 个容器（co-mysql / co-redis / co-backend / co-web / co-prometheus / co-grafana）的就绪判据、3 张截图索引、实测记录待填区。
-- 待本人完成（AI 无法代做）：`main` 分支保护 + Insights Contributors + Commit activity 共 3 张截图；Ubuntu VM 实测部署 + 3 张截图 + 实测记录。
+- 新建 `docs/defense/D7-部署验证/部署记录.md`：按模板口径（只要求 `v1.0-final` 标签 + `docker compose up` 一键启动，不限 OS），**引用 PO 于 2026-12-07 在 `#69` 完成的实测**（证据 `docs/交付记录/Bugmageddon/T4-10-release-v1/`，4 张截图 + README 含 4 条 curl），不重复跑、不重复归档二进制。
+  - 更正容器口径：`deploy/docker-compose.yml:76`/`:83` 挂了 `profiles: ["observability"]`，默认只起 **4 个**容器；6 容器需 `--profile observability`（compose 第 1 行注释即该命令）。原文「6 容器 + 不带 profile 命令」自相矛盾，已改。
+  - 截图文件名改为真实存在的 `01-deploy.png` / `02-health.png` / `03-home.png` / `04-logged-in.png`（登录账号 `2023001`）。
+  - 记录实测：首次构建 22 分 40 秒（backend `mvn package` 单步 1360.5s），二次 `up -d` 3 秒，无阻断性报错。
+- 更正 `D5` §1：本仓库用 **Rulesets**（`protect-main` / `protect-develop`），截图路径为 `Settings → Rules → Rulesets`；经典分支保护 API 返回 404。图片改名 `screens/01-rulesets.png`。
+- 待本人完成：Rulesets + Insights Contributors + Commit activity 共 3 张截图（D7 侧无需再截，引用 PO 证据）。`v1.0-final` 标签由 PO 在发布收尾打，不卡本卡。
 - 纯文档改动，未触碰 `.java` / `.yml` / `.sql`。
 
 ## 2026-12-11（#117）
