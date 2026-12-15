@@ -20,6 +20,8 @@
   - 记录实测：首次构建 22 分 40 秒（backend `mvn package` 单步 1360.5s），二次 `up -d` 3 秒，无阻断性报错。
 - 更正 `D5` §1：本仓库用 **Rulesets**（`protect-main` / `protect-develop`），截图路径为 `Settings → Rules → Rulesets`；经典分支保护 API 返回 404。图片改名 `screens/01-rulesets.png`。
 - 待本人完成：Rulesets + Insights Contributors + Commit activity 共 3 张截图（D7 侧无需再截，引用 PO 证据）。`v1.0-final` 标签由 PO 在发布收尾打，不卡本卡。
+- **第四轮数据修正（4 处，均实测）**：协作周期 38→**39 天**（11-05→12-14 日期差）；Issue 统计 65/2 →**合计 70、63 关、7 开**（`gh issue list --state all`）；`#128` 评审 1219 字 →**1350 字符 / 455 汉字**；`#93` 评审 4347 字 →**4796 字符 / 1188 汉字**（`gh pr view --json reviews` + `body.length`）。§4 同步把「字数」口径统一为字符。
+- PR #150 已转正式评审（`draft=false`），reviewer 重新请求 Bugmageddon；`closingIssuesReferences=[147]`。
 - 纯文档改动，未触碰 `.java` / `.yml` / `.sql`。
 
 ## 2026-12-11（#117）
