@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="zh"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Notification.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">Discovery 内容发现 :: domain（纯 Java）</a> &gt; <a href="index.source.html" class="el_package">com.campusoverflow.discovery.domain.notification</a> &gt; <span class="el_source">Notification.java</span></div><h1>Notification.java</h1><pre class="source lang-java linenums">package com.campusoverflow.discovery.domain.notification;
+
+import com.campusoverflow.shared.domain.ForbiddenException;
+import java.time.Instant;
+import java.util.Objects;
+
+/** 站内通知。(sourceEventId, recipientId) 唯一，事件重复投递不会产生重复通知。 */
+public class Notification {
+
+    private Long id;
+    private final long recipientId;
+    private final NotificationType type;
+    private final String title;
+    private final String link;
+    private final String sourceEventId;
+    private boolean read;
+    private final Instant createdAt;
+    private Instant deletedAt;
+
+    private Notification(Long id, long recipientId, NotificationType type, String title, String link,
+<span class="fc" id="L21">                         String sourceEventId, boolean read, Instant createdAt, Instant deletedAt) {</span>
+<span class="fc" id="L22">        this.id = id;</span>
+<span class="fc" id="L23">        this.recipientId = recipientId;</span>
+<span class="fc" id="L24">        this.type = Objects.requireNonNull(type);</span>
+<span class="fc" id="L25">        this.title = title;</span>
+<span class="fc" id="L26">        this.link = link;</span>
+<span class="fc" id="L27">        this.sourceEventId = Objects.requireNonNull(sourceEventId);</span>
+<span class="fc" id="L28">        this.read = read;</span>
+<span class="fc" id="L29">        this.createdAt = createdAt;</span>
+<span class="fc" id="L30">        this.deletedAt = deletedAt;</span>
+<span class="fc" id="L31">    }</span>
+
+    /** 通知标题的最大长度，与 {@code dis_notification.title VARCHAR(200)} 对齐。 */
+    private static final int MAX_TITLE_LENGTH = 200;
+
+    /**
+     * 新建一条未读通知。
+     *
+     * &lt;p&gt;&lt;b&gt;标题为什么抛 {@link IllegalArgumentException} 而不是 {@code BusinessRuleException}：&lt;/b&gt;
+     * 标题由 {@code NotificationProjector} 根据上游事件拼装，不来自用户输入。上游各事件的标题
+     * （问题标题、徽章名等）在各自的聚合里已经校验过，到这里仍为空说明是代码缺陷而不是业务规则被违反。
+     * 若用业务异常，异常会被 {@code OutboxRelay} 当作可重试错误退避十次后进死信，把一个编码错误
+     * 伪装成环境问题；{@code IllegalArgumentException} 能更准确地把问题指向代码。
+     *
+     * &lt;p&gt;&lt;b&gt;为什么截断而不是拒绝过长标题：&lt;/b&gt;标题是系统生成的摘要文案，不是用户提交的内容。
+     * 超长说明上游正文很长，截断后仍然可读；直接抛异常会让整条通知丢失，用户反而收不到提醒。
+     * 按 Unicode 码点截断（{@link String#offsetByCodePoints}）避免从中间劈开一个代理对。
+     */
+    public static Notification create(long recipientId, NotificationType type, String title, String link,
+                                      String sourceEventId, Instant now) {
+<span class="fc" id="L51">        Objects.requireNonNull(title, &quot;title&quot;);</span>
+<span class="fc" id="L52">        Objects.requireNonNull(now, &quot;now&quot;);</span>
+<span class="fc" id="L53">        String normalizedTitle = title.strip();</span>
+<span class="fc bfc" id="L54" title="All 2 branches covered.">        if (normalizedTitle.isEmpty()) {</span>
+<span class="fc" id="L55">            throw new IllegalArgumentException(&quot;通知标题不能为空&quot;);</span>
+        }
+<span class="fc bfc" id="L57" title="All 2 branches covered.">        if (normalizedTitle.codePointCount(0, normalizedTitle.length()) &gt; MAX_TITLE_LENGTH) {</span>
+<span class="fc" id="L58">            normalizedTitle = normalizedTitle.substring(0, normalizedTitle.offsetByCodePoints(0, MAX_TITLE_LENGTH));</span>
+        }
+<span class="fc" id="L60">        return new Notification(null, recipientId, type, normalizedTitle, link, sourceEventId, false, now, null);</span>
+    }
+
+    /** 兼容原有调用点：未删除的通知重建。 */
+    public static Notification reconstitute(Long id, long recipientId, NotificationType type, String title,
+                                            String link, String sourceEventId, boolean read, Instant createdAt) {
+<span class="fc" id="L66">        return reconstitute(id, recipientId, type, title, link, sourceEventId, read, createdAt, null);</span>
+    }
+
+    public static Notification reconstitute(Long id, long recipientId, NotificationType type, String title,
+                                            String link, String sourceEventId, boolean read, Instant createdAt,
+                                            Instant deletedAt) {
+<span class="fc" id="L72">        return new Notification(id, recipientId, type, title, link, sourceEventId, read, createdAt, deletedAt);</span>
+    }
+
+    /**
+     * 标记为已读。只有接收者本人能操作，其他人抛 {@code ForbiddenException(&quot;DIS-3001&quot;)}。
+     *
+     * &lt;p&gt;&lt;b&gt;先判权限、再判是否已读&lt;/b&gt;：如果反过来（已读就直接 return），一个非接收者去标记
+     * 一条已读通知时会「成功」返回而不报错，等于泄露了「这条通知已读」这一信息。先校验归属
+     * 能保证无论通知处于什么状态，越权访问都得到一致的 403。
+     *
+     * &lt;p&gt;已读时重复调用是幂等的（不抛异常、不改状态）：前端可能因网络重试重复提交，
+     * 把「重复标记」当成错误会让用户看到一个莫名其妙的失败提示。
+     */
+    public void markRead(long actorId) {
+<span class="fc bfc" id="L86" title="All 2 branches covered.">        if (actorId != recipientId) {</span>
+<span class="fc" id="L87">            throw new ForbiddenException(&quot;DIS-3001&quot;, &quot;只能标记自己的通知为已读&quot;);</span>
+        }
+<span class="fc" id="L89">        this.read = true;</span>
+<span class="fc" id="L90">    }</span>
+
+    public void assignId(long id) {
+<span class="fc" id="L93">        this.id = id;</span>
+<span class="fc" id="L94">    }</span>
+
+    /**
+     * 软删除：只有接收者本人能删，其他人抛 {@code ForbiddenException(&quot;DIS-3002&quot;)}。
+     *
+     * &lt;p&gt;&lt;b&gt;权限判定在幂等判定之前&lt;/b&gt;：与 {@link #markRead(long)} 同理，已删除的通知对非接收者
+     * 再去删除时也必须得到一致的 403，而不是静默成功——否则越权者能从「没有报错」推断出
+     * 「这条通知已删除」这一信息。
+     *
+     * &lt;p&gt;重复删除幂等（保留首次删除时间）：前端网络重试、双击都可能重复提交，把重复删除
+     * 当成错误会让用户看到莫名其妙的失败提示。
+     */
+    public void softDelete(long actorId, Instant now) {
+<span class="fc bfc" id="L107" title="All 2 branches covered.">        if (actorId != recipientId) {</span>
+<span class="fc" id="L108">            throw new ForbiddenException(&quot;DIS-3002&quot;, &quot;只能删除自己的通知&quot;);</span>
+        }
+<span class="fc bfc" id="L110" title="All 2 branches covered.">        if (deletedAt != null) {</span>
+<span class="fc" id="L111">            return;</span>
+        }
+<span class="fc" id="L113">        this.deletedAt = Objects.requireNonNull(now, &quot;now&quot;);</span>
+<span class="fc" id="L114">    }</span>
+
+<span class="fc" id="L116">    public Long id() { return id; }</span>
+<span class="fc" id="L117">    public long recipientId() { return recipientId; }</span>
+<span class="fc" id="L118">    public NotificationType type() { return type; }</span>
+<span class="fc" id="L119">    public String title() { return title; }</span>
+<span class="fc" id="L120">    public String link() { return link; }</span>
+<span class="fc" id="L121">    public String sourceEventId() { return sourceEventId; }</span>
+<span class="fc" id="L122">    public boolean read() { return read; }</span>
+<span class="fc" id="L123">    public Instant createdAt() { return createdAt; }</span>
+<span class="fc" id="L124">    public Instant deletedAt() { return deletedAt; }</span>
+<span class="fc bfc" id="L125" title="All 2 branches covered.">    public boolean deleted() { return deletedAt != null; }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

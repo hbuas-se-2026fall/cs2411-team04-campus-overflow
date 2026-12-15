@@ -1,0 +1,10 @@
+GROUP,PACKAGE,CLASS,INSTRUCTION_MISSED,INSTRUCTION_COVERED,BRANCH_MISSED,BRANCH_COVERED,LINE_MISSED,LINE_COVERED,COMPLEXITY_MISSED,COMPLEXITY_COVERED,METHOD_MISSED,METHOD_COVERED
+Discovery 内容发现 :: domain（纯 Java）,com.campusoverflow.discovery.domain.notification,Notification,0,181,0,12,0,43,0,23,0,17
+Discovery 内容发现 :: domain（纯 Java）,com.campusoverflow.discovery.domain.notification,NotificationType,0,39,0,0,0,7,0,1,0,1
+Discovery 内容发现 :: domain（纯 Java）,com.campusoverflow.discovery.domain.notification,MentionParser,0,35,0,8,0,8,0,6,0,2
+Discovery 内容发现 :: domain（纯 Java）,com.campusoverflow.discovery.domain.search,SearchDocument,27,0,0,0,3,0,1,0,1,0
+Discovery 内容发现 :: domain（纯 Java）,com.campusoverflow.discovery.domain.search,SearchSort,0,27,0,0,0,5,0,1,0,1
+Discovery 内容发现 :: domain（纯 Java）,com.campusoverflow.discovery.domain.search,SearchHit,36,0,0,0,1,0,1,0,1,0
+Discovery 内容发现 :: domain（纯 Java）,com.campusoverflow.discovery.domain.search,SearchIndex.RelatedCandidate,0,24,0,0,0,1,0,1,0,1
+Discovery 内容发现 :: domain（纯 Java）,com.campusoverflow.discovery.domain.search,SearchQuery,2,145,3,33,0,23,3,20,0,5
+Discovery 内容发现 :: domain（纯 Java）,com.campusoverflow.discovery.domain.search,RelatedQuestionPolicy,0,53,0,8,0,16,0,7,0,3

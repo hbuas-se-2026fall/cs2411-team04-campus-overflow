@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="zh"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SearchQuery.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">Discovery 内容发现 :: domain（纯 Java）</a> &gt; <a href="index.source.html" class="el_package">com.campusoverflow.discovery.domain.search</a> &gt; <span class="el_source">SearchQuery.java</span></div><h1>SearchQuery.java</h1><pre class="source lang-java linenums">package com.campusoverflow.discovery.domain.search;
+
+import com.campusoverflow.shared.domain.BusinessRuleException;
+import com.campusoverflow.shared.page.PageRequest;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * 搜索条件（值对象）。关键词规范化：去除全文检索运算符，按空白切分为词项，最多 5 个。
+ * MySQL ngram 分词粒度为 2（ngram_token_size=2），因此单个词项至少 2 个字符。
+ */
+public record SearchQuery(String keyword, Long courseId, String tag, SearchSort sort, boolean unansweredOnly,
+                          boolean bountyOnly, PageRequest page) {
+
+    private static final int MAX_TERMS = 5;
+
+<span class="fc" id="L18">    public SearchQuery {</span>
+<span class="fc bfc" id="L19" title="All 2 branches covered.">        keyword = keyword == null ? null : keyword.replaceAll(&quot;[\&quot;+\\-&lt;&gt;()~*@]&quot;, &quot; &quot;).strip();</span>
+<span class="fc bfc" id="L20" title="All 4 branches covered.">        if (keyword != null &amp;&amp; keyword.isEmpty()) {</span>
+<span class="fc" id="L21">            keyword = null;</span>
+        }
+<span class="fc bfc" id="L23" title="All 4 branches covered.">        if (keyword != null &amp;&amp; keyword.codePointCount(0, keyword.length()) &gt; 50) {</span>
+<span class="fc" id="L24">            throw new BusinessRuleException(&quot;DIS-1002&quot;, &quot;关键词不能超过 50 个字符&quot;);</span>
+        }
+<span class="fc bfc" id="L26" title="All 6 branches covered.">        if (keyword != null &amp;&amp; terms(keyword).stream().anyMatch(t -&gt; t.codePointCount(0, t.length()) &lt; 2)) {</span>
+<span class="fc" id="L27">            throw new BusinessRuleException(&quot;DIS-1001&quot;, &quot;每个关键词至少 2 个字符&quot;);</span>
+        }
+<span class="fc bfc" id="L29" title="All 4 branches covered.">        tag = tag == null || tag.isBlank() ? null : tag.strip().toLowerCase(Locale.ROOT);</span>
+<span class="fc bfc" id="L30" title="All 2 branches covered.">        if (sort == null) {</span>
+<span class="fc bfc" id="L31" title="All 2 branches covered.">            sort = keyword != null ? SearchSort.RELEVANCE : SearchSort.NEWEST;</span>
+        }
+<span class="fc bfc" id="L33" title="All 4 branches covered.">        if (sort == SearchSort.RELEVANCE &amp;&amp; keyword == null) {</span>
+<span class="fc" id="L34">            sort = SearchSort.NEWEST;</span>
+        }
+<span class="pc bpc" id="L36" title="1 of 2 branches missed.">        page = page == null ? new PageRequest(1, 20) : page;</span>
+<span class="fc" id="L37">    }</span>
+
+    /**
+     * 返回规范化后的词项列表。没有关键词时返回空列表（调用方无需判空）。
+     *
+     * &lt;p&gt;注意：构造函数在 {@code :26-28} 处已经调用过这个静态方法做「每个词项至少 2 个字符」的校验，
+     * 因此本方法不实现的话，{@code new SearchQuery(...)} 本身就构造不出来。
+     */
+    public List&lt;String&gt; terms() {
+<span class="fc" id="L46">        return terms(keyword);</span>
+    }
+
+    /**
+     * 按空白切分关键词并规范化词项：丢弃空串、去重（保留首次出现的位置）、最多保留 {@value MAX_TERMS} 个。
+     *
+     * &lt;p&gt;去重必须在截断之前：先去重再 limit，才能保证「重复词不占名额」。
+     * 例如 {@code &quot;红黑树 红黑树 旋转 平衡 插入 删除&quot;} 得到 5 个互不相同的词项，
+     * 而不是先去重前 5 个再压缩成 4 个。
+     *
+     * &lt;p&gt;用 {@link String#split(String)} 配 {@code \s+} 切分而不是 {@code StringTokenizer}，
+     * 是因为前者对连续空白、首尾空白都按同一个规则处理，配合后面的空串过滤即可。
+     */
+    private static List&lt;String&gt; terms(String keyword) {
+<span class="pc bpc" id="L60" title="1 of 4 branches missed.">        if (keyword == null || keyword.isBlank()) {</span>
+<span class="fc" id="L61">            return List.of();</span>
+        }
+<span class="fc" id="L63">        return Arrays.stream(keyword.split(&quot;\\s+&quot;))</span>
+<span class="pc bpc" id="L64" title="1 of 2 branches missed.">                .filter(term -&gt; !term.isEmpty())</span>
+<span class="fc" id="L65">                .distinct()</span>
+<span class="fc" id="L66">                .limit(MAX_TERMS)</span>
+<span class="fc" id="L67">                .toList();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>
