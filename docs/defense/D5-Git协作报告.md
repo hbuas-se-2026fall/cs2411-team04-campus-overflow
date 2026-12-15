@@ -13,7 +13,7 @@
 | 分支 | `main`（受保护，发布分支）/ `develop`（集成分支，默认分支）/ `feat/*` `fix/*` `docs/*` `ci/*` | `git branch -r` |
 | 版本标签 | `v1.0.0` = `21cebb2`（2026-12-09） | `git ls-remote origin v1.0.0` |
 | 已合并 PR | **75 个** | `gh pr list --state merged --limit 200` |
-| 非合并提交 | **165 个**（口径见 §4 注） | `git shortlog -sne --no-merges` |
+| 非合并提交 | **200 个**（口径见 §4） | `git shortlog -sne --no-merges origin/develop` |
 | 已关闭 Issue | **63 个**（Sprint 1–5 合计 65 个，2 个仍开） | `gh issue list --state closed --limit 200` |
 
 **分支保护规则截图**（GitHub `Settings → Rules → Rulesets`）：
@@ -57,18 +57,23 @@
 
 | 成员 | 提交数（不含合并） | 合并的 PR 数 | 参与 Review 的 PR 数 | 有实质意见的 Review 数 | 关闭的 Issue 数 |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 王子昂 Tourbillion-ANG | 37 | 23 | 17 | 1 | 20 |
+| 王子昂 Tourbillion-ANG | 68 | 23 | 17 | 1 | 20 |
 | 代一鸣 qwerbnmv | 50 | 18 | 5 | 0 | 18 |
 | 谢守航 kl1h | 26 | 12 | 3 | 2 | 13 |
-| PO Bugmageddon | 52 | 22 | 51 | 9 | 11 |
+| PO Bugmageddon | 56 | 22 | 51 | 9 | 11 |
+| **合计** | **200** | **75** | — | — | **63** |
 
 **口径说明**：
 
-- 「提交数」用 `git shortlog -sne --no-merges` 统计。仓库里共有 **8 个提交身份**（`universe` / `test@local` / `wza` / `dym` 是成员在本地使用的别名），已按人归并到 4 位成员名下。建卡时原始数据：`universe` 41 / `qwerbnmv` 37 / `wza` 32 / `kl1h` 26 / `Bugmageddon` 11 / `test` 10 / `Tourbillion-ANG` 5 / `dym` 3；归并关系为 王子昂 = `wza` + `Tourbillion-ANG`，代一鸣 = `qwerbnmv` + `dym` + `test`，PO = `universe` + `Bugmageddon`。
+- 「提交数」用 `git shortlog -sne --no-merges origin/develop` 统计，统计时点 `develop = e41c1c6`（2026-12-14 22:04）。仓库里共有 **8 个提交身份**（`universe` / `test@local` / `wza` / `dym` 是成员在本地使用的别名），已按人归并到 4 位成员名下，合计 **200**。原始数据：`universe` 41 / `qwerbnmv` 37 / `Tourbillion-ANG` 36 / `wza` 32 / `kl1h` 26 / `Bugmageddon` 15 / `test` 10 / `dym` 3；归并关系：
+  - 王子昂 = `Tourbillion-ANG` 36 + `wza` 32 = **68**
+  - 代一鸣 = `qwerbnmv` 37 + `test` 10 + `dym` 3 = **50**（`test@local` 的 10 条正是 `#24`/`#25`/`#26` 的 Q&A 实现）
+  - 谢守航 = `kl1h` **26**
+  - PO = `universe` 41 + `Bugmageddon` 15 = **56**
 - 「有实质意见的 Review」定义为**评审正文 > 200 字**。
 - 「参与 Review 的 PR 数」按 PR 去重：同一人在同一 PR 上多次评审只计 1 个。
 
-> **2026-12-14 复核注**（如实记录，便于答辩时解释）：在 `develop` = `e41c1c6` 上重跑 `git shortlog -sne --no-merges origin/develop`，实测非合并提交合计 **200** 个（王子昂 68 = `Tourbillion-ANG` 36 + `wza` 32；代一鸣 50 = `qwerbnmv` 37 + `dym` 3 + `test` 10；谢守航 26；PO 56 = `universe` 41 + `Bugmageddon` 15）。与建卡时 165 的差异来自统计所用副本与时点（建卡后 `#121` 视觉系列等 PR 的提交进入主干），**两类数字均可用上述命令复现**；同期 `gh pr list --state merged` 实测仍为 75、`gh issue list --state closed` 实测仍为 63，与建卡数据一致。
+> **口径勘误**：任务卡初始给定的合计 165 是建卡时未 `git fetch` 的旧快照，已弃用；本表全部采用 `e41c1c6` 上的实测值 200。复现：`git shortlog -sne --no-merges origin/develop`。
 
 ## 5. 表 20 · Code Review 示例
 
@@ -94,11 +99,18 @@ gh pr view 128 --repo hbuas-se-2026fall/cs2411-team04-campus-overflow --json rev
 
 （GitHub `Insights → Contributors` 与 `Insights → Commit activity` 两张截图。）
 
-**各 Sprint 提交是否均衡**：
+**按周统计**（`git log origin/develop --no-merges --format=%ad --date=short`，按周一起算，合计 200）：
 
-- 提交分布与 Sprint 节奏基本一致：Sprint 1–4（11-05 → 12-04）承载后端四个限界上下文的主要实现，提交贯穿全程；Sprint 5（12-09 起）以前端体验与功能补全为主，前端成员的提交占比明显上升（见 §4 复核注中王子昂提交数的增长）。
-- 周末与 Sprint 收尾日（如 12-04、12-12、12-14）出现提交高峰，与合并窗口对应；这与「任务卡 + PR 门禁」的工作方式相符——提交在评审通过前后集中落入主干。
-- 四名成员全程均有提交，未出现「最后一周突击补交」的单点集中。
+| 周（起） | 11-02 | 11-09 | 11-16 | 11-23 | 11-30 | 12-07 | 12-14 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 提交数 | 13 | 41 | 27 | 18 | 31 | **67** | 3 |
+
+**提交是否均衡**（如实描述，不美化）：
+
+- 分布**不均衡**，且末段集中：**12-07 当周 67 个，为全程最高峰，占全部 33.5%**；11-30 起的三周合计 101 个，占总量的 50.5%。
+- 峰值主要来自 `#121` 前端视觉体系升级拆出的 6 个 PR（`#139`–`#144`），这批卡在 12-12 前后集中提交；`#112`–`#119` 等前端补全卡同期落地，叠加放大了该周的提交量。
+- 前半程（11-09 至 11-23）呈递减趋势（41 → 27 → 18），对应后端四个限界上下文实现收尾、进入集成测试与文档阶段；11-30 起回升，进入 Sprint 5 交付期。
+- 造成末段集中的结构性原因：`#121` 视觉升级被拆成 5 个 PR 顺序堆叠（PR1 设计令牌 → PR5 最终树同步），后者必须等前者合并后才能提交，客观上把工作量压到了最后两周。
 
 ## 7. 协作问题复盘
 

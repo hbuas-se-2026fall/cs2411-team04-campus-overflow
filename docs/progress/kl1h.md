@@ -12,7 +12,8 @@
 - 新建 `docs/defense/D5-Git协作报告.md`，7 节齐全：仓库基本信息（75 合并 PR / 63 关闭 Issue / v1.0.0=`21cebb2`，均用 `gh` / `git ls-remote` 实测复核一致）、分支策略、提交规范（4 条真实提交示例）、表 19 成员贡献、表 20 两个 Code Review 示例、提交时间分布、协作复盘 2 条。
   - 表 20 用 `gh pr view 125/128 --json reviews,commits` 拉取原文：`#125` 复审通过 + 作者补 tech-debt A13（修改提交 `642ed05a`）；`#128` 为 1219 字 Approve 评审、2 条非阻断问题、无后续提交（如实标注）。
   - 复盘：`#77` 手动关闭事故（2026-11-30 06:42 本人误关，PO 于 07:33 与 12-01 两次手动拖看板卡补救，timeline 可查）+ PR #93 `answer_count` 评审（4347 字，补 1 行实现 + 1 条测试）。
-  - **数据口径差异**：表 19 按建卡给定数字填写；另附 2026-12-14 复核注——`git shortlog -sne --no-merges origin/develop`（develop=`e41c1c6`）实测非合并提交 **200**（王子昂 68 / 代一鸣 50 / 本人 26 / PO 56），与建卡 165 的差异来自统计副本与时点，两口径命令均写入报告、可复现。
+  - **口径勘误（评审第 ② 条）**：表 19 提交数改为实测值 **68 / 50 / 26 / 56 = 200**（`develop=e41c1c6`，`git shortlog -sne --no-merges`），建卡给的 165 为未 fetch 旧快照，已弃用并只留一句勘误 + 一条复现命令。
+  - **§6 如实改写（评审第 ③ 条）**：按周统计实测 41 / 27 / 18 / 31 / **67** / 3，12-07 当周 67 个占 33.5%，明确写「分布不均衡、末段集中」，并说明主因是 `#121` 拆成 5 个堆叠 PR（`#139`–`#144`）。
 - 新建 `docs/defense/D7-部署验证/部署记录.md`：按模板口径（只要求 `v1.0-final` 标签 + `docker compose up` 一键启动，不限 OS），**引用 PO 于 2026-12-07 在 `#69` 完成的实测**（证据 `docs/交付记录/Bugmageddon/T4-10-release-v1/`，4 张截图 + README 含 4 条 curl），不重复跑、不重复归档二进制。
   - 更正容器口径：`deploy/docker-compose.yml:76`/`:83` 挂了 `profiles: ["observability"]`，默认只起 **4 个**容器；6 容器需 `--profile observability`（compose 第 1 行注释即该命令）。原文「6 容器 + 不带 profile 命令」自相矛盾，已改。
   - 截图文件名改为真实存在的 `01-deploy.png` / `02-health.png` / `03-home.png` / `04-logged-in.png`（登录账号 `2023001`）。
