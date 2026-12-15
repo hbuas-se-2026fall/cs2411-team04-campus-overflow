@@ -9,6 +9,7 @@
 | --- | --- | --- |
 | `product-backlog.md` | 65 个既有 Issue + 5 张新增答辩物料 Issue，共 70 个；9 列完整 | 表 5 |
 | `burndown/sprint-0.svg` ~ `sprint-4.svg` | 5 张燃尽图，直接读取现有 Sprint 记录的燃尽表 | 表 11 |
+| `D3-敏捷过程证据包.docx` | Word 交付版：表 5 / 5B + 5 张燃尽图 + Sprint 0–4 表 7–10（约 29 页） | 表 5–表 11 |
 | `../../scrum/sprint-0.md` ~ `sprint-4.md` §6 | 每份补表 7 基本信息、表 8 计划会、表 9 评审/回顾、表 10 出勤 | 表 7–表 10 |
 
 ## 范围与口径
