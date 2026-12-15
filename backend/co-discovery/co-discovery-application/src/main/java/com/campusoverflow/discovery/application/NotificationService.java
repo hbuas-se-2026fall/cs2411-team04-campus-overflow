@@ -6,6 +6,8 @@ import com.campusoverflow.shared.domain.NotFoundException;
 import com.campusoverflow.shared.page.PageRequest;
 import com.campusoverflow.shared.page.PageResult;
 import com.campusoverflow.shared.security.Actor;
+import java.time.Clock;
+import java.time.Instant;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,21 +30,31 @@ public class NotificationService {
 
     private final NotificationRepository notifications;
     private final NotificationPushPort pushPort;
+    private final Clock clock;
 
     /**
-     * 二参构造：保留给既有测试与「未启用推送」的场景。
+     * 单参构造：保留给既有测试与「未启用推送」的场景。
      *
      * <p>不能删——{@code NotificationServiceTest} 的 6 个用例都走单参构造，
-     * 删掉会全部编译失败，违反「不改已有测试」的规约。
+     * 删掉会全部编译失败，违反「不改已有测试」的规约。时钟用系统默认值。
      */
     public NotificationService(NotificationRepository notifications) {
-        this(notifications, NotificationPushPort.NOOP);
+        this(notifications, NotificationPushPort.NOOP, Clock.systemUTC());
+    }
+
+    /**
+     * 双参构造：保留给需要断言推送的测试（{@code NotificationServiceDeleteTest} 等）。
+     * 时钟用系统默认值。
+     */
+    public NotificationService(NotificationRepository notifications, NotificationPushPort pushPort) {
+        this(notifications, pushPort, Clock.systemUTC());
     }
 
     @Autowired
-    public NotificationService(NotificationRepository notifications, NotificationPushPort pushPort) {
+    public NotificationService(NotificationRepository notifications, NotificationPushPort pushPort, Clock clock) {
         this.notifications = notifications;
         this.pushPort = pushPort;
+        this.clock = clock;
     }
 
     @Transactional(readOnly = true)
@@ -65,8 +77,28 @@ public class NotificationService {
     public void markRead(Actor actor, long notificationId) {
         Notification notification = notifications.findById(notificationId)
                 .orElseThrow(() -> new NotFoundException("DIS-4001", "通知不存在：" + notificationId));
-        boolean wasUnread = !notification.read();
+        boolean wasUnread = !notification.read() && !notification.deleted();
         notification.markRead(actor.userId());
+        notifications.save(notification);
+        if (wasUnread) {
+            pushPort.pushUnreadDelta(actor.userId(), -1);
+        }
+    }
+
+    /**
+     * 删除通知（软删除）。找不到抛 {@code DIS-4001}；非接收者由
+     * {@link Notification#softDelete(long, Instant)} 抛 {@code DIS-3002}；重复删除幂等。
+     *
+     * <p><b>删除未读通知必须推 {@code -1}</b>：列表与未读数都会被过滤掉这条通知，若红点不减，
+     * 顶栏数字会与实际列表不一致。只在本条「删除前确实未读且未删除」时推，重复删除不重复减，
+     * 否则红点会被越减越小甚至变负。
+     */
+    @Transactional
+    public void delete(Actor actor, long notificationId) {
+        Notification notification = notifications.findById(notificationId)
+                .orElseThrow(() -> new NotFoundException("DIS-4001", "通知不存在：" + notificationId));
+        boolean wasUnread = !notification.read() && !notification.deleted();
+        notification.softDelete(actor.userId(), clock.instant());
         notifications.save(notification);
         if (wasUnread) {
             pushPort.pushUnreadDelta(actor.userId(), -1);

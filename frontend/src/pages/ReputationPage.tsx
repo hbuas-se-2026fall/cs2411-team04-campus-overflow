@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { api, ApiError } from '../api';
 import { ErrorState } from '../components/ErrorState';
 import { Skeleton } from '../components/Skeleton';
+import { EmptyState } from '../components/EmptyState';
 import type { LedgerEntry, ReputationProfile } from '../types';
 
 /** 声誉档案页：/users/:id —— 声誉值、徽章人人可见；悬赏积分与流水仅本人/管理员可见。 */
@@ -75,7 +76,7 @@ export function ReputationPage() {
       </div>
     );
   }
-  if (!profile) return <p className="muted">暂无数据。</p>;
+  if (!profile) return <EmptyState icon="👤" title="暂无数据" hint="该用户还没有声誉档案，去看看排行榜吧。" action={<Link className="primary" to="/leaderboard">返回排行榜</Link>} />;
 
   const pointsVisible = profile.availablePoints != null;
 
@@ -83,13 +84,17 @@ export function ReputationPage() {
     <div className="form-page">
       <p className="muted"><Link to="/leaderboard">← 返回排行榜</Link></p>
 
-      <h1>
-        {profile.displayName}
-        <span className="muted"> 的声誉</span>
-      </h1>
-      <p>
-        声誉值 <b>{profile.reputation}</b>
-      </p>
+      <div className="profile-card">
+        <div className="profile-avatar" aria-hidden="true">{profile.displayName.slice(0, 1)}</div>
+        <div>
+          <h1>{profile.displayName}</h1>
+          <p className="muted">校园声誉档案 · {profile.badges.length} 枚徽章</p>
+        </div>
+        <div className="profile-reputation">
+          <b>{profile.reputation}</b>
+          <span>声誉值</span>
+        </div>
+      </div>
 
       {pointsVisible ? (
         <table className="board">
@@ -107,7 +112,7 @@ export function ReputationPage() {
 
       <h2>徽章</h2>
       {profile.badges.length === 0 ? (
-        <p className="muted">还没有获得徽章。</p>
+        <EmptyState icon="🏅" title="还没有获得徽章" hint="认真回答问题、被采纳后，徽章会出现在这里。" action={<Link className="primary" to="/">去回答问题</Link>} />
       ) : (
         <ul className="plain">
           {profile.badges.map((b) => (
@@ -124,7 +129,7 @@ export function ReputationPage() {
         <>
           <h2>声誉流水</h2>
           {ledger.length === 0 ? (
-            <p className="muted">还没有流水记录。</p>
+            <EmptyState icon="📊" title="还没有流水记录" hint="参与问答、发起悬赏后，声誉流水会记录在这里。" action={<Link className="primary" to="/">去参与</Link>} />
           ) : (
             <table className="board">
               <thead><tr><th>时间</th><th>原因</th><th>变动</th><th>关联</th></tr></thead>

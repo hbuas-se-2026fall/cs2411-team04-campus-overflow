@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="zh"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>MentionParser.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">Discovery 内容发现 :: domain（纯 Java）</a> &gt; <a href="index.source.html" class="el_package">com.campusoverflow.discovery.domain.notification</a> &gt; <span class="el_source">MentionParser.java</span></div><h1>MentionParser.java</h1><pre class="source lang-java linenums">package com.campusoverflow.discovery.domain.notification;
+
+import java.util.LinkedHashSet;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/** 解析评论中的 @昵称（昵称不含空格与 @，长度 2–20）。每条评论最多提醒 5 人，防止滥用。 */
+public final class MentionParser {
+
+<span class="fc" id="L11">    private static final Pattern MENTION = Pattern.compile(&quot;@([^\\s@，。,.!?！？:：;；、]{2,20})&quot;);</span>
+    public static final int MAX_MENTIONS = 5;
+
+    private MentionParser() {
+    }
+
+    /**
+     * 从一段文本中提取 @昵称，去重并保持出现顺序，最多返回 {@value MAX_MENTIONS} 个。
+     *
+     * &lt;p&gt;用 {@link LinkedHashSet} 而不是 {@link java.util.HashSet}：通知的发送顺序会影响用户体验
+     * （先被提到的人先收到），也让测试断言稳定可复现。
+     *
+     * &lt;p&gt;「满 5 个就停」在循环里做而不是先收集全部再截断：一条长评论可能有上百个 @，
+     * 提前退出避免无谓的正则扫描。
+     *
+     * &lt;p&gt;注意正则只匹配「@ 后面跟 2–20 个非空白非标点字符」，所以邮箱地址 {@code a@b} 不会被误判
+     * ——它前面的字符不构成合法的昵称（只有 1 个字符），正则要求至少 2 个。
+     *
+     * &lt;p&gt;&lt;b&gt;已知限制：&lt;/b&gt;带点的邮箱 {@code user@example.com} 会被误判出提及 {@code example}
+     * ——{@code .} 是分隔符，{@code @} 后面到第一个点之间的 {@code example} 恰好是 2–20 个字符。
+     * 无点的 {@code user@example} 同理会被误判出 {@code example}。本实现按指导书 §3.4 的
+     * 正则原样实现，未额外排除「@ 前面紧邻字母数字」的情形——加那条负向断言会让
+     * {@code 我们@王老师} 这类中文场景也失效。若前端接入富文本编辑器需要更精确的判定，
+     * 应在解析前把邮箱替换掉，而不是改这里的正则。
+     */
+    public static Set&lt;String&gt; extract(String text) {
+<span class="fc bfc" id="L37" title="All 4 branches covered.">        if (text == null || text.isEmpty()) {</span>
+<span class="fc" id="L38">            return Set.of();</span>
+        }
+<span class="fc" id="L40">        Set&lt;String&gt; mentions = new LinkedHashSet&lt;&gt;();</span>
+<span class="fc" id="L41">        Matcher matcher = MENTION.matcher(text);</span>
+<span class="fc bfc" id="L42" title="All 4 branches covered.">        while (matcher.find() &amp;&amp; mentions.size() &lt; MAX_MENTIONS) {</span>
+<span class="fc" id="L43">            mentions.add(matcher.group(1));</span>
+        }
+<span class="fc" id="L45">        return mentions;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

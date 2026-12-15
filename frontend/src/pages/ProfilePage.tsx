@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { EmptyState } from '../components/EmptyState';
 import { api, describeError } from '../api';
 import { useAuth } from '../auth';
 
@@ -34,7 +35,7 @@ export function ProfilePage() {
   if (loading) return <p className="muted">加载中…</p>;
   if (!me) {
     return (
-      <div className="form-page">
+      <div className="form-page profile-page">
         <h1>请先登录</h1>
         <p><Link to="/login">去登录</Link></p>
       </div>
@@ -62,7 +63,7 @@ export function ProfilePage() {
   };
 
   return (
-    <div className="form-page">
+    <div className="form-page profile-page">
       <h1>我的资料</h1>
 
       <table className="board">
@@ -98,7 +99,7 @@ export function ProfilePage() {
 
       <h2>所属课程</h2>
       {me.courses.length === 0 ? (
-        <p className="muted">还没有加入任何课程。</p>
+        <EmptyState icon="📚" title="还没有加入任何课程" hint="去课程页看看，加入一门课程后这里会显示。" action={<Link className="primary" to="/courses">浏览课程</Link>} />
       ) : (
         <table className="board">
           <thead><tr><th>课程代码</th><th>课程名称</th><th>学期</th><th>任课教师</th></tr></thead>

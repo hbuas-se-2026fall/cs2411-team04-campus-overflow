@@ -116,19 +116,28 @@ public class QuestionQueryService {
                         isAuthor || canManage,   // canAccept
                         canManage);              // canManage
 
-        List<AnswerView> answers = answerRows.stream().map(a -> new AnswerView(
-                a.id(),
-                a.body(),
-                renderer.toSafeHtml(a.body()),
-                AuthorView.of(a.authorId(), authors.get(a.authorId())),
-                a.score(),
-                Objects.equals(q.acceptedAnswerId(), a.id()),
-                a.endorsedBy() == null ? null : AuthorView.of(a.endorsedBy(), authors.get(a.endorsedBy())),
-                myVotes.getOrDefault("ANSWER:" + a.id(), 0),
-                actorOrNull != null && (actorOrNull.is(a.authorId()) || canManage),
-                a.createdAt(),
-                a.updatedAt(),
-                commentsOf(commentRows, "ANSWER", a.id(), authors))).toList();
+        List<AnswerView> answers = answerRows.stream().map(a -> {
+            boolean accepted = Objects.equals(q.acceptedAnswerId(), a.id());
+            boolean byAuthor = actorOrNull != null && actorOrNull.is(a.authorId());
+            // 领域层 Answer.edit 只拦非作者/非管理者；Answer.softDelete 多一条「已采纳作者本人不能删」，
+            // 所以 canDelete 不能照抄 canEdit 的公式（否则作者会看到点了必报 QA-1012 的按钮）。
+            boolean canEdit = byAuthor || canManage;
+            boolean canDelete = actorOrNull != null && (canManage || (byAuthor && !accepted));
+            return new AnswerView(
+                    a.id(),
+                    a.body(),
+                    renderer.toSafeHtml(a.body()),
+                    AuthorView.of(a.authorId(), authors.get(a.authorId())),
+                    a.score(),
+                    accepted,
+                    a.endorsedBy() == null ? null : AuthorView.of(a.endorsedBy(), authors.get(a.endorsedBy())),
+                    myVotes.getOrDefault("ANSWER:" + a.id(), 0),
+                    canEdit,
+                    canDelete,
+                    a.createdAt(),
+                    a.updatedAt(),
+                    commentsOf(commentRows, "ANSWER", a.id(), authors));
+        }).toList();
 
         return new QuestionDetailView(
                 q.id(), q.title(), q.body(), renderer.toSafeHtml(q.body()), q.tags(),

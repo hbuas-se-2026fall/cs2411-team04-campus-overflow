@@ -1,6 +1,6 @@
 import type {
-  AdminUserRow, LedgerEntry, LeaderboardEntry, Me, Notification, Page, QuestionDetail, QuestionSummary,
-  ReputationProfile, Role, SearchResult,
+  AdminUserRow, Course, CourseMember, LedgerEntry, LeaderboardEntry, Me, Notification, Page,
+  QuestionDetail, QuestionSummary, ReputationProfile, Role, SearchResult,
 } from './types';
 
 /** 后端以 RFC 9457 Problem Details 返回错误，这里统一转成带业务码的异常。 */
@@ -62,14 +62,25 @@ export const api = {
   updateProfile: (body: { displayName?: string; college?: string; className?: string }) =>
     request<void>('PUT', '/v1/auth/me', body),
 
+  courses: () => get<Course[]>('/v1/courses'),
+  myCourses: () => get<Course[]>('/v1/courses/mine'),
+  courseMembers: (courseId: number) => get<CourseMember[]>(`/v1/courses/${courseId}/members`),
+  joinCourse: (courseId: number) => request<void>('POST', `/v1/courses/${courseId}/join`, {}),
+
   questions: (page = 1, size = 20, courseId?: number) =>
     get<Page<QuestionSummary>>(`/v1/questions?page=${page}&size=${size}${courseId ? `&courseId=${courseId}` : ''}`),
   question: (id: number) => get<QuestionDetail>(`/v1/questions/${id}`),
   ask: (body: { courseId?: number; title: string; body: string; tags: string[] }) =>
     request<{ id: number }>('POST', '/v1/questions', body),
+  editQuestion: (id: number, body: { courseId?: number; title: string; body: string; tags: string[] }) =>
+    request<void>('PUT', `/v1/questions/${id}`, body),
   deleteQuestion: (id: number) => request<void>('DELETE', `/v1/questions/${id}`),
   answer: (questionId: number, body: string) =>
     request<{ id: number }>('POST', `/v1/questions/${questionId}/answers`, { body }),
+  editAnswer: (id: number, body: string) =>
+    request<void>('PUT', `/v1/answers/${id}`, { body }),
+  deleteAnswer: (id: number) => request<void>('DELETE', `/v1/answers/${id}`),
+  deleteComment: (id: number) => request<void>('DELETE', `/v1/comments/${id}`),
   accept: (questionId: number, answerId: number) =>
     request<void>('PUT', `/v1/questions/${questionId}/accepted-answer`, { answerId }),
   endorse: (answerId: number) => request<void>('POST', `/v1/answers/${answerId}/endorsement`, {}),
@@ -79,12 +90,14 @@ export const api = {
     request<{ id: number }>('POST', '/v1/comments', { targetType, targetId, body, parentId }),
 
   search: (q: string, params: {
-    tag?: string; sort?: string; unanswered?: boolean; page?: number; size?: number; courseId?: number;
+    tag?: string; sort?: string; unanswered?: boolean; bounty?: boolean; page?: number; size?: number;
+    courseId?: number;
   } = {}) => {
     const search = new URLSearchParams({ q, page: String(params.page ?? 1), size: String(params.size ?? 20) });
     if (params.tag) search.set('tag', params.tag);
     if (params.sort) search.set('sort', params.sort);
     if (params.unanswered) search.set('unanswered', 'true');
+    if (params.bounty) search.set('bounty', 'true');
     if (params.courseId) search.set('courseId', String(params.courseId));
     return get<Page<SearchResult>>(`/v1/search/questions?${search}`);
   },
@@ -103,11 +116,20 @@ export const api = {
   adminUsers: (verified = false, page = 1, size = 20) =>
     get<Page<AdminUserRow>>(`/v1/admin/users?verified=${verified}&page=${page}&size=${size}`),
   adminVerify: (userId: number) => request<void>('POST', `/v1/admin/users/${userId}/verify`, {}),
+  /**
+   * 禁用账号并立即让其既有会话失效（后端 `AdminUserService.disable`）。
+   *
+   * 第三个参数 `{}` 不能省：`request` 靠 `body !== undefined` 决定是否带 `Content-Type`，
+   * 不带 body 时后端 CSRF 校验的行为不一样。
+   */
+  adminDisable: (userId: number) => request<void>('POST', `/v1/admin/users/${userId}/disable`, {}),
   adminCreateStaff: (body: {
     username: string; displayName: string; email: string; password: string; role: Role; college?: string;
   }) => request<{ id: number }>('POST', '/v1/admin/users', body),
 
   notifications: () => get<Page<Notification>>('/v1/notifications'),
   unreadCount: () => get<{ count: number }>('/v1/notifications/unread-count'),
+  readOne: (id: number) => request<void>('POST', `/v1/notifications/${id}/read`, {}),
+  deleteNotification: (id: number) => request<void>('DELETE', `/v1/notifications/${id}`),
   readAll: () => request<{ updated: number }>('POST', '/v1/notifications/read-all', {}),
 };

@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="zh"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Answer.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">Q&amp;A 问答核心 :: domain（纯 Java）</a> &gt; <a href="index.source.html" class="el_package">com.campusoverflow.qa.domain</a> &gt; <span class="el_source">Answer.java</span></div><h1>Answer.java</h1><pre class="source lang-java linenums">package com.campusoverflow.qa.domain;
+
+import com.campusoverflow.shared.domain.BusinessRuleException;
+import com.campusoverflow.shared.domain.ConflictException;
+import com.campusoverflow.shared.domain.ForbiddenException;
+import com.campusoverflow.shared.security.Actor;
+import java.time.Instant;
+import java.util.Objects;
+
+/**
+ * 回答聚合根。独立于 Question 聚合以降低并发冲突，通过 questionId 引用问题。
+ * “是否被采纳”由 Question.acceptedAnswerId 决定（单一事实来源），这里不重复存储。
+ */
+public class Answer {
+
+    private Long id;
+    private final long questionId;
+    private final long authorId;
+    private MarkdownBody body;
+    private final int score;
+    private Long endorsedBy;
+    private final Instant createdAt;
+    private Instant updatedAt;
+    private Instant deletedAt;
+    private final long version;
+
+    private Answer(Long id, long questionId, long authorId, MarkdownBody body, int score, Long endorsedBy,
+<span class="fc" id="L28">                   Instant createdAt, Instant updatedAt, Instant deletedAt, long version) {</span>
+<span class="fc" id="L29">        this.id = id;</span>
+<span class="fc" id="L30">        this.questionId = questionId;</span>
+<span class="fc" id="L31">        this.authorId = authorId;</span>
+<span class="fc" id="L32">        this.body = Objects.requireNonNull(body);</span>
+<span class="fc" id="L33">        this.score = score;</span>
+<span class="fc" id="L34">        this.endorsedBy = endorsedBy;</span>
+<span class="fc" id="L35">        this.createdAt = createdAt;</span>
+<span class="fc" id="L36">        this.updatedAt = updatedAt;</span>
+<span class="fc" id="L37">        this.deletedAt = deletedAt;</span>
+<span class="fc" id="L38">        this.version = version;</span>
+<span class="fc" id="L39">    }</span>
+
+    public static Answer submit(Question question, long authorId, MarkdownBody body, Instant now) {
+<span class="fc" id="L42">        Objects.requireNonNull(question, &quot;question 不能为空&quot;);</span>
+<span class="fc" id="L43">        question.ensureOpenForAnswers();</span>
+<span class="fc" id="L44">        return new Answer(null, question.id(), authorId, Objects.requireNonNull(body), 0, null, now, now, null, 0);</span>
+    }
+
+    public static Answer reconstitute(Long id, long questionId, long authorId, MarkdownBody body, int score,
+                                      Long endorsedBy, Instant createdAt, Instant updatedAt, Instant deletedAt,
+                                      long version) {
+<span class="fc" id="L50">        return new Answer(id, questionId, authorId, body, score, endorsedBy, createdAt, updatedAt, deletedAt, version);</span>
+    }
+
+    public void edit(Actor actor, boolean actorManagesCourse, MarkdownBody newBody, Instant now) {
+<span class="fc" id="L54">        ensureNotDeleted();</span>
+<span class="pc bpc" id="L55" title="1 of 4 branches missed.">        if (!actor.is(authorId) &amp;&amp; !actorManagesCourse) {</span>
+<span class="fc" id="L56">            throw new ForbiddenException(&quot;QA-3002&quot;, &quot;只有回答者本人或课程管理者可以编辑该回答&quot;);</span>
+        }
+<span class="fc" id="L58">        this.body = Objects.requireNonNull(newBody);</span>
+<span class="fc" id="L59">        this.updatedAt = now;</span>
+<span class="fc" id="L60">    }</span>
+
+    /** 教师认证：课程教师/助教为优质回答打上“教师认证”标记。 */
+    public void endorse(Actor actor, boolean actorManagesCourse) {
+<span class="fc" id="L64">        ensureNotDeleted();</span>
+<span class="fc bfc" id="L65" title="All 2 branches covered.">        if (!actorManagesCourse) {</span>
+<span class="fc" id="L66">            throw new ForbiddenException(&quot;QA-3004&quot;, &quot;只有课程管理者（教师/助教）可以认证回答&quot;);</span>
+        }
+<span class="fc bfc" id="L68" title="All 2 branches covered.">        if (this.endorsedBy != null) {</span>
+<span class="fc" id="L69">            throw new ConflictException(&quot;QA-2003&quot;, &quot;该回答已被认证，不能重复认证&quot;);</span>
+        }
+<span class="fc" id="L71">        this.endorsedBy = actor.userId();</span>
+<span class="fc" id="L72">    }</span>
+
+    /** 被采纳的回答不能由回答者本人删除（避免“先骗采纳再删除”），课程管理者可删除。 */
+    public void softDelete(Actor actor, boolean actorManagesCourse, boolean accepted, Instant now) {
+<span class="fc" id="L76">        ensureNotDeleted();</span>
+<span class="fc" id="L77">        boolean byAuthor = actor.is(authorId);</span>
+<span class="fc bfc" id="L78" title="All 4 branches covered.">        if (!byAuthor &amp;&amp; !actorManagesCourse) {</span>
+<span class="fc" id="L79">            throw new ForbiddenException(&quot;QA-3003&quot;, &quot;只有回答者本人或课程管理者可以删除该回答&quot;);</span>
+        }
+<span class="pc bpc" id="L81" title="1 of 6 branches missed.">        if (accepted &amp;&amp; byAuthor &amp;&amp; !actorManagesCourse) {</span>
+<span class="fc" id="L82">            throw new BusinessRuleException(&quot;QA-1012&quot;, &quot;该回答已被采纳，不能由回答者本人删除&quot;);</span>
+        }
+<span class="fc" id="L84">        this.deletedAt = now;</span>
+<span class="fc" id="L85">    }</span>
+
+    private void ensureNotDeleted() {
+<span class="fc bfc" id="L88" title="All 2 branches covered.">        if (isDeleted()) {</span>
+<span class="fc" id="L89">            throw new BusinessRuleException(&quot;QA-1020&quot;, &quot;该回答已删除，不能再编辑、认证或删除&quot;);</span>
+        }
+<span class="fc" id="L91">    }</span>
+
+    public boolean isDeleted() {
+<span class="fc bfc" id="L94" title="All 2 branches covered.">        return deletedAt != null;</span>
+    }
+
+    public void assignId(long id) {
+<span class="fc bfc" id="L98" title="All 2 branches covered.">        if (this.id != null) {</span>
+<span class="fc" id="L99">            throw new IllegalStateException(&quot;ID 已分配&quot;);</span>
+        }
+<span class="fc" id="L101">        this.id = id;</span>
+<span class="fc" id="L102">    }</span>
+
+<span class="fc" id="L104">    public Long id() { return id; }</span>
+<span class="fc" id="L105">    public long questionId() { return questionId; }</span>
+<span class="fc" id="L106">    public long authorId() { return authorId; }</span>
+<span class="nc" id="L107">    public MarkdownBody body() { return body; }</span>
+<span class="fc" id="L108">    public int score() { return score; }</span>
+<span class="fc" id="L109">    public Long endorsedBy() { return endorsedBy; }</span>
+<span class="fc" id="L110">    public Instant createdAt() { return createdAt; }</span>
+<span class="fc" id="L111">    public Instant updatedAt() { return updatedAt; }</span>
+<span class="nc" id="L112">    public Instant deletedAt() { return deletedAt; }</span>
+<span class="fc" id="L113">    public long version() { return version; }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

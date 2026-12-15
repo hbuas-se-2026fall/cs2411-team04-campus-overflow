@@ -1,15 +1,98 @@
 # 代一鸣（qwerbnmv）的进度
 
-最后更新：2026-12-06
-当前任务：`#65` T4-06 通知红点 SSE + 问题列表压测（批次 4）
-状态：两项功能完成 + 两轮评审意见全部处理，复审结论「可以 Approve」，待正式批准
+最后更新：2026-12-15
+当前任务：`#148` S5-19 答辩物料 D4 测试报告 — 正文与 JaCoCo 归档已完成，待提 PR
+状态：`docs/defense/D4-测试报告.md`（表 12–表 17 全填）+ `docs/defense/D4-coverage/`（4 个 domain 模块 JaCoCo HTML 归档），纯文档改动
 卡在哪：无阻塞。
 下一步：
-- `#61` 的 PR（#99）等 PO Approve（CI 已全绿，400 行已获 PO 批准不压缩）
-- `#65` 的 PR（#104）复审通过，等 Tourbillion-ANG 正式 Approve
-- 当前测试基线：**全量 346 个**（`co-discovery-application` **80**、`co-discovery-interfaces` **28**、`co-discovery-domain` **63**、`co-qa-application` **38**、`co-qa-domain` 53、`co-reputation-application` 27、`co-reputation-domain` 15、`co-identity-application` 22、`co-identity-domain` 17、`co-shared-kernel` 2、`ArchitectureTest` 1）；前端 `tsc --noEmit`、`vitest run`（**56 passed**）、`vite build` 均 exit=0
+- 已提 PR #153（正文 `Closes #148` + `Refs #71`），评审意见已按 3 条修正（提交 `8b235f4` 后 rebase 到 `develop@1c70a24`），等待合并
+- 已把看板卡片手动拖到「待评审」
+- 测试基线未变（本次纯文档改动，未重跑后端测试；前端 `vitest run` 本地复核 88 passed）：后端 388 单元 + 3 集成，见 `docs/status.md`
 
 ## 已完成
+
+- **2026-12-15**：`#148` S5-19 答辩物料 D4「测试报告」（表 12–表 17 + JaCoCo 归档，纯文档 PR）
+  - 交付：`docs/defense/D4-测试报告.md`（5.1 测试层次与工具 / 5.2 测试概况 / 5.3 单元测试用例 / 5.4 集成测试用例 / 5.5 端到端测试 / 5.6 缺陷统计 / 5.7 持续集成 / 5.8 已知质量问题 / 5.9 结论）+ `docs/defense/D4-coverage/`（4 个 domain 模块 JaCoCo HTML + 顶层 `index.html` 导航，共 174 个文件）
+  - 单元测试 **388 例**（12 模块逐个列出，2026-12-14 CI run `49289338495` 口径，2026-12-15 本地 `mvn clean verify -DskipITs` 复算仍 388）；集成测试 3 例全列；覆盖率四模块按 2026-12-15 本地复跑口径（77.86 / 89.14 / 71.95 / 96.26，与 `D4-coverage/` 归档 HTML 一致；覆盖报告与任务卡 `#148` 上的 12-06 旧值 qa 88.26 / discovery 95.88 已在口径说明注明差异），**分支覆盖率如实写「未采集」**
+  - 表 16 按任务卡**方式 A**如实写：未引入浏览器级 E2E（无 `e2e/` 目录、无「4 条旅程 × 10 次通过」记录），端到端由 `CampusOverflowFlowIT` 3 例 + `docs/demo.md` 手工脚本覆盖，并列入已知质量问题 G1，零伪造
+  - 表 17 缺陷统计按实测仅 2 张 `type:bug` Issue（`#80`、`#42`），按 Issue 正文拆为 6 个问题分档（致命 1 / 严重 2 / 一般 3 / 轻微 0）；任务卡写 `#80`「6 个问题」与 Issue 正文「5 个问题」不符，已在「口径与核对说明」记录
+  - 持续集成一节用 `docs/reports/ci-history.md` 的 198 次 run / 90.4%（179 成功、15 失败、4 取消）；结论区分硬门禁与软门禁（`ci.yml:70-74` protect-develop 无 `required_status_checks`，CI 红不阻止合并），并引用 `AGENTS.md` §7.7 门禁红线与 PR #88 假绿 7 天 / PR #103 收回的历史
+  - JaCoCo HTML：CI 的 `backend-test-reports` 只归档测试 XML、不含 JaCoCo HTML，故从本地 `mvn -B -f backend/pom.xml clean verify -DskipITs -Djacoco.skip=false`（`BUILD SUCCESS`，32.628 s）生成的 4 个 domain 报告复制归档
+
+- **2026-12-15**：`#146` S5-17 答辩物料 D2 第 4 章「系统设计」（4 张图 + 6 张表，纯文档 PR）
+  - 交付：`docs/defense/D2-第4章-系统设计.md`（4.1 架构设计 / 4.2 技术选型 / 4.3 数据模型 / 4.4 接口设计 / 4.5 关键流程时序 / 4.6 架构决策记录），配图 4 张存 `docs/defense/D2-第4章-assets/`（`fig-4-1-architecture.png` / `fig-4-2-er.png` / `fig-4-3-outbox-sequence.png` / `fig-4-4-vote-reputation.png`）
+  - 图 4-1 依据 `backend/` 下 **27 个 `pom.xml`** 与 `ArchitectureTest` 8 条规则绘制（4 上下文 × 6 模块 = 24，加 `co-shared-kernel`、`co-bootstrap`、`backend/pom.xml` = 27）
+  - 图 4-2 依据 **5 个 init 迁移 SQL** 绘制，共 **19 张表**（platform 3 / identity 3 / qa 6 / reputation 4 / discovery 3）；实测全库 `FOREIGN KEY`/`REFERENCES` 出现 **0 次**，跨上下文全部为逻辑引用；3 个幂等唯一键已单独标红（`processed_event(event_id, consumer)`、`rep_ledger(event_id, user_id, reason)`、`dis_notification(source_event_id, recipient_id)`）
+  - 图 4-3 / 图 4-4 依据真实代码绘制：`QuestionCommandService.post` → `OutboxIntegrationEventPublisher`（`@Transactional(MANDATORY)`，只 INSERT）→ `OutboxRelay`（500ms、`FOR UPDATE SKIP LOCKED`、100 条/批、30s 租约、指数退避、10 次死信、7 天清理）→ `SearchIndexProjector`；`VoteService.cast` → `ReputationEventHandlers` → `ReputationLedgerService.record`（`ledger.exists` 先查重 + 账本唯一键兜底）→ `LeaderboardService`（`processed.markProcessed(eventId, "LEADERBOARD")` + Redis ZSET `lb:week/month/term`）
+  - 表 4-4 直接引用 `docs/错误码对照表.md` 未重扫；**该表表头现口径是 64 个唯一码 / 92 处抛出点（2026-12-10 扫描，基线 `develop@4b0fda4`）**，卡面写的 62 / 90 是 12-05 旧数字，正文按现行口径并注明差异；`QA-1018`（404 却用 `1xxx` 段）如实保留并标 ⚠️
+  - 表 4-2 的 107 处待实现：`git grep -n "UnsupportedOperationException(.TODO" 0128278 -- "backend/*.java"` 实测 **107 行 / 32 文件**（`co-qa-domain` 18、`co-qa-application` 18、`co-reputation-domain` 21、`co-reputation-application` 18、`co-discovery-domain` 7、`co-discovery-application` 25）；当前 `develop` 上 0 处
+  - 表 4-5 从 15 个 Controller 挑 10 个端点（跨 Identity / Q&A / Reputation / Discovery），逐个用 `@RequestMapping` + 方法注解核对；表 4-6 / 4-7 按「背景 / 决策 / 备选方案 / 后果」四段摘录 ADR-002 与 ADR-009，ADR-009 的「状态更新（2026-12-03）」并入决策与后果段
+  - 一处如实披露的口径不一致：`ReputationEventHandlers` 的每日上限用 UTC 日界（`utcDayStart()`），而 `docs/ddd/统一语言.md` 写「按北京时间」，已在 4.5.2 的说明段注明
+  - 未标注「推测」：章节内版本、数量、字段、路径、数值均核对到源码 / 迁移 SQL / 配置文件；口径与核对说明单列在正文末尾
+
+- **2026-12-11**：`#70` T5-13 Grafana 运行健康看板（PB-42，Should）
+  - **卡面给的配置写法在 Spring Boot 3.4.5 上根本不生效**，这是本卡最重要的发现。卡面要求开 `management.metrics.web.server.request.autotime.percentiles-histogram`，实测指标类型仍是 `# TYPE http_server_requests_seconds summary`、`_bucket` 行数 = 0，P95 面板永远 No data
+  - **根因有三层证据**：① 从 `spring-boot-actuator-autoconfigure-3.4.5.jar` 的 `spring-configuration-metadata.json` 挖出该属性 `deprecation.level = error`，`reason` 明写「Should be configured globally via `management.metrics.distribution.percentiles-histogram`」；② `javap -p` 反编译 `MetricsProperties$Web$Server` 只有 `maxUriTags` 一个字段，**没有 `request` 字段**，而 `MetricsProperties$Distribution` 才有 `getPercentilesHistogram()`；③ 同一 jar 的 A/B 对照实验，卡面写法 `# TYPE ... summary` + `_bucket` 行数 0，`-D` 的 `distribution.percentiles-histogram` 写法 `histogram` + **69 个 `_bucket` 行**
+  - **这个对照实验我第一版做错了，值得记下来**：最初直接用已提交的 jar 加 `-D` 参数跑，拿到 `histogram` + 69 桶，看上去像「卡面写法也能用」。实际是**那个 jar 里已经包含我改好的 yml**，实验组和对照组用的是同一个被污染的产物。重新把 yml 还原成卡面写法、`mvn package` 重新打包、确认 jar 内 `BOOT-INF/classes/application.yml` 确实是 `autotime.percentiles-histogram: true` 之后重跑，才得到干净结论。教训：**验证配置项是否生效时，必须先确认被测产物里没有别的来源把该配置打开**
+  - **改为** `management.metrics.distribution.percentiles-histogram.http.server.requests: true`，配置块内写注释把这条证据链压成三行，避免后来者照着卡面改回去
+  - **6 个面板全部实测有数据**（不是「配置了就算」）：积压 `co_outbox_backlog=0`、P95 `histogram_quantile(...)=0.128765`、发布速率 `rate(co_outbox_published_total[5m])=0.003919`、失败速率 `=0`、死信 `co_outbox_dead_letters=0`、对账不一致 `co_reputation_mismatches=0`
+  - **发布速率的非零值来自真实业务动作**：`POST /api/v1/questions` 写入 `outbox_event`，中继投递后 `co_outbox_published_total` 从 0 → 1，速率面板随即出现台阶。不是造数据造的
+  - **阈值验证不能靠「看着像」**：死信阈值是 `red@1`，正常运行时恒为 0，截图无法证明阈值有效。做法是直接往 `outbox_event` 插一条 `attempts=10`、`published_at=NULL` 的行（中继认领条件是 `attempts < maxAttempts`，所以它不会被消费，稳定停在死信状态），后端 `/actuator/prometheus` 立即返回 `1.0`，Prometheus 下一轮 15s 抓取后 `1`，截图确认面板背景由绿变红，然后 `DELETE` 掉这一行恢复。取证图 `docs/交付记录/qwerbnmv/T5-13-grafana/02-threshold.png`
+  - **专门排除了一个「疑似阈值写错」的假警报**：首版截图里 P95 面板顶部有条绿色虚线，位置看着像 150ms 而非配置的 300ms。建临时看板把坐标轴上限钉死到 `max: 0.35`，阈值保持仓库原样，截图确认黄虚线**准确落在 300ms**。结论是 `green@null` 基线在轴顶被截断的正常渲染，不是配置错误。临时看板验证完立即 `DELETE /api/dashboards/uid/co-threshold-probe2`，`GET /api/search?query=probe` 返回 0 条，仓库 JSON 未被污染
+  - **但上面那次核查只证明了「阈值数值没写错」，没解决「主截图会误导人」**（评审指出后重做的修正）：P95 实测只有十几毫秒，Grafana 自动缩放把纵轴顶压到 150ms 左右，`yellow@0.3` 的黄线被挤出画面，图顶那条绿虚线（`green@null` 基线，总是画在轴顶）看起来就像「阈值是 150ms」。答辩时老师看这张图会得到错误印象。**修法**是在 dashboard JSON 的 P95 面板 `fieldConfig.defaults` 加 `"max": 1.2`（`min` 原本就是 0），固定 0–1.2s 量程，让 300ms 黄线与 1s 红线始终可见。取 1.2 而不是 1 是为了让红线不贴轴顶、留可读余量。面板 description 里也写明「纵轴上限固定为 1.2s，不是自动缩放」，防止后来者改回自适应。已重截 `docs/交付记录/qwerbnmv/T5-13-grafana/01-dashboard.png`，图中 y 轴依次显示 0s / 250ms / 500ms / 750ms / 1s
+  - **description 里的拼写错误 `Q_S-01` 改为 `QS-01`**（从卡面正文抄错，评审指出）。同一句还发现一处**更严重的事实错误**：原文写「`management.metrics.web.server.request.autotime.percentiles-histogram` 没开成 `true`」，照它去改会得到一个不生效的配置——本卡前半段已经证明该属性是 `level=error` 的废弃属性。已改为 `management.metrics.distribution.percentiles-histogram.http.server.requests`，并把「开关必须写在 `distribution.percentiles-histogram` 下」补成第三个易错点（原为两个）
+  - **截图位置按团队惯例放在交付记录目录**（用户指出）：原先放在 `docs/reports/`，但那是 `#69` 用来放测试报告正文的目录，其他成员（`Bugmageddon`、`kl1h`、`Tourbillion-ANG`、以及我自己之前的 `T4-04` / `T4-05` / `T4-06` / `T5-06`）一律把证据图放在 `docs/交付记录/<成员>/<卡号>/` 下、用 `01-`、`02-` 前缀命名。已 `git mv` 改为 `docs/交付记录/qwerbnmv/T5-13-grafana/01-dashboard.png` 与 `02-threshold.png`（git 识别为重命名，历史保留），`docs/reports/README.md` 里两行索引改成一句指向新位置的说明，交付记录里的引用同步改为相对路径
+  - **数据源 `uid` 必须显式声明**：dashboard JSON 里每个面板都写死 `{"type":"prometheus","uid":"prometheus"}`，不声明 `uid` 时 Grafana 会随机生成，6 个面板会集体报 `Datasource prometheus was not found`。已在 `GET /api/datasources` 确认生效
+  - **数据源 url 用服务名 `prometheus` 而非容器名 `co-prometheus`**：同一 compose 默认网络内 DNS 只解析服务名
+  - **命名卷 `grafana-data` 必须保留且排在最前**：它存 Grafana 自己的 SQLite（用户、设置、告警规则、admin 密码），被两条绑定挂载顶掉就会每次 `down` 都丢配置
+  - **`allowUiUpdates: true` 是有意选择**：答辩演示可能要临时改查询，改坏了重启容器即恢复；设成只读会提示 `Cannot save provisioned dashboard`
+  - **截图用 CDP 而非手工**：`Emulation.setDeviceMetricsOverride` 必须在 `Page.navigate` **之前**（第一版先导航后改尺寸，Grafana 重排导致面板重叠 + 大片空白）；登录走 API（`POST /login` 取 `grafana_session` 再 `Network.setCookie` 注入）比表单登录可靠；等待条件是「6 个 panel header + `No data` 计数为 0 + canvas ≥ 4」而非固定 sleep
+  - **环境侧四个坑（与代码无关但影响复现，已写进交付记录）**：① Docker 引擎起不来，`HypervisorPresent: False`、WSL 报 `HCS_E_HYPERV_NOT_INSTALLED`，需管理员启用 Hyper-V 并重启；② `registry-1.docker.io` 不可达且本机所有代理端口未开放，用 `docker.m.daocloud.io` 拉取后 `docker tag` 回标准名；③ 容器内 Maven 构建报 `status code: 403, Forbidden`，改本地 `mvn -o package` + 只 `COPY` jar 的轻量 Dockerfile（**临时手段，未进仓库**）；④ Flyway 报 `Detected resolved migration not applied to database: 202609010201`，旧数据卷是空的，删卷重建全量建表
+  - **产出**：`deploy/grafana/dashboards/campus-overflow.json`（15842 B，6 面板）、`deploy/grafana/provisioning/{datasources/prometheus.yml,dashboards/default.yml}`、`deploy/docker-compose.yml` 两条只读挂载、`application.yml` 指标开关、`docs/交付记录/qwerbnmv/T5-13-grafana/01-dashboard.png`（463 KB）+ `02-threshold.png`（154 KB）、交付记录 `docs/交付记录/qwerbnmv/T5-13-grafana/README.md`
+
+- **2026-12-11（评审瑕疵）**：`#115` 处理 PO 提的两点不阻塞瑕疵
+  - **`styles.css` 末尾缺换行**（成立，是我引入的）：`develop` 版末尾是 `0x0a`，我改成 `0x7d`（`}`）。补 `\r\n` 后 `git diff` 从「1 增 1 删 + `\ No newline at end of file`」变成干净的 1 增 1 删。全文 229 行都是 CRLF，无混用
+  - **`AdminPage.tsx` / `ConfirmDialog.tsx` 无测试覆盖**（成立）：原有 3 个测试文件全是纯逻辑，没有组件测试基础设施。新增 **28 个用例**，前端 **56 → 84**
+  - **先探明 jsdom 不支持 `<dialog>` 才动手**：实测 25.0.1 与 31.2.0 都一样，`showModal`/`close` 根本不存在（`HTMLDialogElement-impl.js` 整个文件体只有一行 `class HTMLDialogElementImpl extends HTMLElementImpl { }`）。所以先写 `src/test-setup.ts` 的桩，再写测试。**桩只模拟「`open` 属性跟着方法变」**，不假装模态——焦点陷阱 / `::backdrop` / Esc 分发补不出来，那类结论仍靠真实浏览器截图
+  - **环境按文件声明**（`// @vitest-environment jsdom`），默认仍是 node：原有 56 个纯逻辑用例不白白多付 jsdom 启动开销，也保留了「这个模块不该碰 DOM」的约束
+  - **`vitest.config.ts` 单独一个文件**，不塞进 `vite.config.ts`：后者的 `server.proxy` 只为开发期代理，测试不连网络，带上它只会让人误以为测试会打后端
+  - **`useAuth` 与 `api` 都 `vi.mock`**，但 `ApiError`/`describeError` 用 `importActual` 保留真实实现——否则错误文案的分支测不准
+  - **写了 4 个控制实验证明测试会红**：① `setActionError` 改回 `setListError`（还原第六节那个真实缺陷）→ 2 个用例红；② 删掉禁用成功后的 `load()` → 1 红；③ `switchTab` 删 `setPage(1)` → 1 红；④ `ConfirmDialog` 删两处 `disabled={busy}` → 1 红。每次都还原并 `git status` 确认
+  - **测试自己也暴露了一个我造的假状态**：第一版「auth 加载中」用例只设 `loading=true` 却留着 `me=ADMIN`，而真实 `AuthProvider` 里 `loading===true` 只出现在首屏（`me` 初值就是 null）。断言立刻失败，改成同时置 `me=null`——否则测的是个不可能出现的状态，结论没意义
+  - **新增依赖 2 个 devDependency**：`jsdom@^25.0.1`、`@testing-library/react@^16.3.3`（`package-lock.json` +934 行，jsdom 依赖树大）。不进 bundle
+  - **验证**：`tsc --noEmit` exit=0；`vitest run` **84 passed**；`vite build` exit=0（`index-CUDccxvE.js 202.63 kB │ gzip 65.84`，与改动前一致，说明测试代码没进产物）
+
+- **2026-12-11（评审后修正）**：`#116` T5-07 评论软删除按 PO 评审意见补两处
+  - **P1 级联删除全表扫**（成立）：`qa_init` 建 `qa_comment` 时 `parent_id BIGINT NULL`（`V202609010200__qa_init.sql:58`）上没有任何索引，只有 `PRIMARY KEY (id)` 与 `KEY idx_comment_question (question_id)`。而级联软删走 Spring Data 派生查询 `CommentJpaRepository.findByParentId(long)`，`CommentService.delete` 每删一条评论调一次。**`V202609010201` 加的 `idx_comment_question_alive (question_id, deleted_at)` 覆盖不到**——联合索引最左前缀是 `question_id`，按 `parent_id` 等值查用不上。新建 `V202609010202__qa_comment_parent_index.sql`：`CREATE INDEX idx_comment_parent ON qa_comment (parent_id);`。两条索引服务两条不同路径，不能互相替代
+  - **P2 已删评论仍能被回复**（成立，是真实可达的竞态）：`CommentService.post` 取父评论原本没有过滤 `deleted()`，而同类的 `delete`（`:85`）刻意加了 `.filter(c -> !c.deleted())`，两处不对称。后果是父评论软删后仍能发二级回复 → 回复的 `parent_id` 指向已删评论 → 读模型 `deleted_at IS NULL` 把父评论滤掉 → 回复变孤儿；而 `QuestionDetailPage.tsx:180` 是平铺 `comments.map()` 不分组的，孤儿会显示成无主的顶层评论。「页面加载后、提交前父评论被别人删掉」就是真实路径。修法与 `delete` 对称，错误码仍用 `QA-1018`（语义就是「父评论不存在」）
+  - **补 `CommentServiceTest#postingReplyToDeletedParentIsNotFound`**（发评论 → 删它 → 再回复它 → 期望 `QA-1018`），并断言 `comments.all()` 只有 1 条（无新增孤儿）、`findByParentId(parentId)` 为空、事件数仍是 1（失败的发帖不发事件）
+  - **做了对照实验证明用例有效**：临时去掉 `.filter(c -> !c.deleted())` → `postingReplyToDeletedParentIsNotFound:132` 立即变红（`Tests run: 12, Failures: 1, Errors: 0`）；还原后全绿。不是摆设
+  - **用例数 18 → 19**（`CommentServiceTest` 11 → 12），全量 **364 → 365**；`co-qa-application` 44 → **45**
+  - **未改已有断言、未删测试、未加 `@Disabled`**
+
+- **2026-12-10**：`#116` T5-07 评论软删除（PB-15，Must）
+  - **卡面 3 处描述不准，按正确做法实现并在 PR 里单列**：① 第 2 步漏列 `deletedAt()` 访问器，但第 3.5 步的适配器代码直接调用它——不加编译不过，`Question.java:165`/`Answer.java:112` 都有先例；② 第 3 步只说 `CommentRepository` 加 `findByParentId`，实际两个实现（`CommentJpaRepository` 派生查询 + `QaTestFixtures.InMemoryComments`）都得改；③ 迁移额外加了 `idx_comment_question_alive (question_id, deleted_at)`
+  - **适配器 `save` 的更新分支必须改**：原来是「有 id 就早退」，而软删除是「改」不是「增」。早退的话 `softDelete` 只改内存里的 `deletedAt`，数据库永远 NULL，删除功能静默失效；而测试替身 `InMemoryComments.save` 是无条件 `store.put`，反而全绿。改成与 `AnswerRepositoryAdapter` 同形状，更新分支只回写 `deletedAt` 一个字段（其余字段都是 `final`）
+  - **幂等只有一条路径**：领域层 `softDelete` 不写「已删除就幂等返回」的分支，重复删除由应用层 `.filter(c -> !c.deleted())` 过滤后抛 `QA-4003`。依据是 `QA-4003` 定义字面就含「已删除」。两处都判会让同一结果有两条代码路径。`CommentDeleteTest#domainDoesNotGuardAgainstRepeatedDelete` 专门钉住
+  - **新开 `QA-3005` 而不是复用 `QA-3003`**：`QA-3003` 的文案已被问题和回答两处共用，再塞进评论会让「一码多义」从 2 处涨到 3 处，前端无法按码区分是哪类内容被拒
+  - **`QA-4003` 落地后 `QA-1018` 语义收窄**：`QA-1018` 只管「回复时父评论查不到」，`QA-4003` 管「删除时目标评论查不到或已删」，错误码对照表里写明分工。同时把表头统计从 62 码/90 处更新为 **64 码/92 处**，基线改为 `develop@4b0fda4`
+  - **级联软删二级回复**：`Comment.post` 限制「只能回复顶层评论」，最多两层，成本只有一次 `findByParentId`。**级联时对回复传 `actorManagesCourse = true`**——操作人已通过父评论的权限校验，不该因为回复是别人写的就删不掉。`findByParentId` 不过滤 `deleted_at IS NULL`，级联要看到已删的回复避免重复 `softDelete`
+  - **读模型测试断言 SQL 文本而非查数据**：`co-qa-infrastructure` 无测试库（全仓无 H2、无 Testcontainers 的 test 依赖），起真库只验一条 `WHERE` 成本远超收益；而「删掉的评论还能查出来」的根因**只可能**是 SQL 少了 `deleted_at IS NULL`。用 Mockito mock `NamedParameterJdbcTemplate` + `ArgumentCaptor` 抓 SQL，同时断言过滤条件挂在 `question_id` 之后、无 `JOIN`（防止把 `qa_question` 的 `deleted_at` 条件抄过来——两张表都有这个列名，抄错不报错但语义完全不同）
+  - **新增 18 个用例**：`CommentDeleteTest` 8（domain）、`CommentServiceTest` +6（application）、`JdbcQaReadModelTest` 4（infrastructure，该模块原本没有 `src/test`）。已有测试零改动，只做了两处编译必要的适配（`InMemoryComments` 加 `findByParentId` 实现、`CommentServiceTest` 构造加 `identity` 参数）
+  - **验证**：`mvn -B -o -f backend/pom.xml test` 全量 **364 全绿**（`co-qa-domain` 53 → **61**、`co-qa-application` 38 → **44**、`co-qa-infrastructure` 0 → **4**，其余不变）；`ArchitectureTest` 1/1 通过，`Comment` 只 import `shared.domain` 与 `shared.security`，无 Spring 注解
+
+- **2026-12-10**：`#115` S5-06 管理页禁用违规账号（PB-40）
+  - **后端 3 处小改**（与卡面第 2 步的方案一致）：`UserView` 末尾加 `UserStatus status`（**必须加在末尾**——record 按位置解构，插中间会让所有按位置传参的调用点错位）、`AdminUserService.java:124` 唯一构造点行尾补 `u.status()`（`git grep "new UserView"` 全仓只有这 1 处）、新增 `AdminUserListViewTest` 5 个用例
+  - **控制实验证明测试真的钉住了行为**：把 `u.status()` 换成常量 `UserStatus.ACTIVE` 后，`disabledUserIsStillListedWithDisabledStatus:120 expected: DISABLED but was: ACTIVE` 与 `listCarriesStatusOfEachUser:102` 同时失败（`Tests run: 27, Failures: 2`）；还原后全绿。没有这一步，无法区分「测试通过」和「测试根本没断言」
+  - **前端**：`AdminUserRow.status`、`api.adminDisable`（第三个参数 `{}` 不能省，`request` 靠 `body !== undefined` 决定要不要带 `Content-Type`）、`AdminPage` 两个 tab + 6 列表格 + 每行禁用按钮、新建 `ConfirmDialog.tsx`
+  - **没照卡面用 `window.confirm`**：原生 confirm 由浏览器进程绘制、不在 DOM 里，**截图工具拍不到**，验收第 7 条要的确认框截图无法取证。改用原生 `<dialog>` + `showModal()`，保留焦点陷阱 / Esc / `::backdrop`，同时是普通 DOM 节点可断言可截图。Esc 走 `cancel` 时先 `preventDefault()` 再自己调 `onDismiss`，保证关闭路径唯一
+  - **截图环节暴露了一个真实缺陷**（卡面第 4 条按字面验收会漏掉）：管理员禁用自己时后端返回 `ID-1007`，但**整张用户表被错误提示顶掉**，管理员看不到刚点的是哪一行、也无法继续操作别人。根因是 `listError` 一个变量同时承担「列表拉取失败」和「单次操作失败」，而渲染层是 `listError ? <错误> : <表格>`——**一个提示把整页功能废掉了**。修法：拆成 `listError`（只有它能替换表格）与新增 `actionError`（只显示在表格上方，表格保留），两个变量的 javadoc 都写明了理由，防止以后有人合并回去。修复前后各截了一次图对照
+  - **验收 8 条全部对照**（见 `docs/交付记录/qwerbnmv/T5-06-admin-disable-user/README.md` 第三节）。第 3 条「禁用后立即无法登录」是**实测**：脚本用被禁用账号走真实登录接口拿到 `{"status":401}`，前端提示「账号或密码错误」——这是 `AuthController.java:98-102` 把所有 `AuthenticationException` 统一转成 `BadCredentialsException` 的**有意行为**（防账号枚举），不是 bug
+  - **第 5 条「刷新后标记依然在」用硬刷新取证**：`Network.setCacheDisabled` + 带 cache-busting 参数的 `Page.navigate`，断言 `hasOffBadge: true` / `rowDisabledClass: true` / `hasDisableButton: false`，证明标记来自服务端 `status` 而非本地状态
+  - **截图 6 张**（卡面要求 3 张）：列表 / 确认框 / 禁用成功 / 硬刷新后持久化 / 被禁用账号登录被拒 / 禁用自己报错且表格保留
+  - **脚本 5 个坑都记进了交付记录**：vite 只监听 IPv6 `[::1]`（`127.0.0.1` 拒连）；`Page.navigate` 后立刻点 tab 会点空（异步导航，第一轮还在旧文档，点 active 的按钮被 `switchTab` 的 `next === verifiedTab` return 掉）；`Page.reload` 紧跟 `Page.navigate` 互相打断；禁用是**单向门**（后端无 enable 端点，`UserStatus` 只有 `{ACTIVE, DISABLED}`，重跑前需手工 `UPDATE id_user SET status='ACTIVE'`）；`Set-Content -Encoding UTF8` 在 PS 5.1 会加 BOM 并把中文写坏
+  - **验证**：`tsc --noEmit` exit=0、`vite build` exit=0（`index-D-gBnNnO.js 196.30 kB │ gzip 64.13`）、`mvn test -pl co-identity/co-identity-application -am` **27 全绿**、`ArchitectureTest` 1/1
+  - **rebase 到 `#126` 合并后的 develop（`17b5aac`）**：`docs/progress/qwerbnmv.md` 与 `frontend/src/api.ts` 各有一处冲突。前者按「两条都保留、按日期倒序」合并；后者是 `#125`（课程页）也动了同一批接口，git 自动合并成功（新增的 `courses`/`myCourses`/`joinCourse`/`editQuestion`/`editAnswer` 与 `adminDisable` 分处不同行段，无重叠）
 
 - **2026-12-06（复审后修正）**：`#65` 按复审意见（`D:\qq\PR104-复审意见.md`）补两个非阻塞的并发收尾
   - **复审结论**：上一轮 2 个 P1 都改到了根上，P2-3/P2-5/P3-2/P3-8 都能对上，P2-4/P2-6 的取舍被接受；剩两个非阻塞建议
@@ -169,7 +252,7 @@
   - **磁盘镜像搬出 C 盘**：Settings → VM resources → Disk image location → `D:\DockerData\DockerDesktopWSL`（`disk\docker_data.vhdx` 1.46 GB + `main\ext4.vhdx` 0.09 GB）；程序本体仍在 `C:\Program Files\Docker`（3.91 GB，搬不了）
   - **本机 MySQL 改手动启动**（原 `StartType=Automatic` 会抢 3306）：cmd 里 `sc config MySQL start= demand`，验证 `START_TYPE : 3 DEMAND_START`
   - 新增 `docs/reports/docker-baseline.md`（368 行）：环境版本、143 个测试结果、15 项扩展检测逐项结论、容器 vs 本地差异、复现步骤，引用 3 张截图
-  - 新增 `docs/reports/screenshots/`（3 张，共 0.94 MB）：`01-docker-version.png`、`02-hello-world.png`、`03-compose-ps.png`
+  - 截图按团队惯例放在交付记录目录：`docs/交付记录/qwerbnmv/T4-ENV-docker-env/`（3 张，共 0.94 MB）：`01-docker-version.png`、`02-hello-world.png`、`03-compose-ps.png`（一开始放在 `docs/reports/screenshots/`，与团队里其他成员的放法不一致，已迁走）
   - 新增 `http/docker-check.ps1`（UTF-8 with BOM，**17/17 全过 exit 0**）：12 个检查项，含 docker 命令、daemon、WSL2、端口、compose 可解析、三容器 healthy、MySQL 参数与四上下文表、Redis、全文索引、readiness 与 5 个业务指标、前端 200、时区一致性
   - `docs/开发者须知.md` 新增第 6 节「Docker 环境」（8 个小节：装什么、安装步骤、磁盘迁移、本机 MySQL 处理、常用命令、一键自检、清库重建、8 条报错对照）
   - `docs/tech-debt.md`：A5（安装 Docker）标 ✅ 已完成；B1（Flyway 兼容性）标 ✅ 已验证——容器 MySQL **8.0.39** 上 5 个迁移全部 `Successfully applied`（2.629 秒），建出 20 张表

@@ -133,6 +133,17 @@ public final class QaTestFixtures {
             return Optional.ofNullable(store.get(id));
         }
 
+        /**
+         * 与 JPA 派生查询 {@code findByParentId} 语义对齐：返回该父评论下所有回复，
+         * <b>不过滤已软删除的</b>——级联删除要看到已经删掉的回复，避免重复 softDelete。
+         */
+        @Override
+        public List<Comment> findByParentId(long parentId) {
+            return store.values().stream()
+                    .filter(c -> c.parentId() != null && c.parentId() == parentId)
+                    .toList();
+        }
+
         @Override
         public Comment save(Comment comment) {
             if (comment.id() == null) {
@@ -140,6 +151,11 @@ public final class QaTestFixtures {
             }
             store.put(comment.id(), comment);
             return comment;
+        }
+
+        /** 断言用：直接取全部评论（含已软删除的）。 */
+        public Collection<Comment> all() {
+            return store.values();
         }
     }
 

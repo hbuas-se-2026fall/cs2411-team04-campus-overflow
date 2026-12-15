@@ -79,6 +79,19 @@ management:
   metrics:
     tags:
       application: campus-overflow
+    distribution:
+      # 让 Micrometer 输出 http_server_requests_seconds_bucket 序列（默认 False）。
+      # Grafana 的接口延迟 P95 面板靠 histogram_quantile 读这个桶；不开这一项，
+      # 面板永远是 No data —— 因为只有 _count/_sum，没有 _bucket。
+      #
+      # 必须写在 distribution.percentiles-histogram 下，不能写成
+      # management.metrics.web.server.request.autotime.percentiles-histogram：
+      # 后者在 Spring Boot 3.4 已被标记为 level=error 的废弃属性
+      # （spring-configuration-metadata.json 里 deprecation.reason 明确写着
+      # "Should be configured globally via management.metrics.distribution.percentiles-histogram"），
+      # 写了也不生效，指标仍是 summary 类型、不会产生 _bucket。
+      percentiles-histogram:
+        http.server.requests: true
 
 logging:
   level:

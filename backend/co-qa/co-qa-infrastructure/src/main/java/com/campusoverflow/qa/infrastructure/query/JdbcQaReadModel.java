@@ -72,7 +72,8 @@ public class JdbcQaReadModel implements QaReadModel {
     public List<CommentRow> findComments(long questionId) {
         return jdbc.query("""
                         SELECT id, target_type, target_id, author_id, parent_id, body, created_at
-                        FROM qa_comment WHERE question_id = :qid ORDER BY created_at, id
+                        FROM qa_comment WHERE question_id = :qid AND deleted_at IS NULL
+                        ORDER BY created_at, id
                         """, new MapSqlParameterSource("qid", questionId),
                 (rs, i) -> new CommentRow(rs.getLong("id"), rs.getString("target_type"), rs.getLong("target_id"),
                         rs.getLong("author_id"), nullableLong(rs, "parent_id"), rs.getString("body"),

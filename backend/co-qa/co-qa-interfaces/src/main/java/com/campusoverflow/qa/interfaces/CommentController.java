@@ -14,6 +14,8 @@ import jakarta.validation.constraints.Size;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -37,6 +39,13 @@ public class CommentController {
         long id = comments.post(actor, new PostCommentCommand(req.targetType(), req.targetId(), req.parentId(),
                 req.body()));
         return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("id", id));
+    }
+
+    @Operation(summary = "删除评论（软删除，父评论被删时二级回复一并删除）")
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> delete(@Parameter(hidden = true) Actor actor, @PathVariable long id) {
+        comments.delete(actor, id);
+        return ResponseEntity.noContent().build();
     }
 
     public record CommentRequest(@NotNull TargetType targetType, @NotNull Long targetId, Long parentId,

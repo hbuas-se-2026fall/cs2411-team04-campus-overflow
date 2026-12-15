@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { api, describeError } from '../api';
 import { useAuth } from '../auth';
 import { ErrorState } from '../components/ErrorState';
+import { EmptyState } from '../components/EmptyState';
 import { SkeletonList } from '../components/Skeleton';
 import type { Page, QuestionSummary, SearchResult } from '../types';
 
@@ -50,6 +51,7 @@ export function QuestionListPage() {
   const [activeTag, setActiveTag] = useState<string | undefined>();
   const [sort, setSort] = useState('newest');
   const [unanswered, setUnanswered] = useState(false);
+  const [bounty, setBounty] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   // 递增即重跑下面的 effect，「重试」按钮靠它重新发请求
@@ -69,9 +71,9 @@ export function QuestionListPage() {
     let alive = true;
     setLoading(true);
     const searching =
-      debouncedKeyword.trim() !== '' || activeTag || unanswered || sort !== 'newest';
+      debouncedKeyword.trim() !== '' || activeTag || unanswered || bounty || sort !== 'newest';
     const promise = searching
-      ? api.search(debouncedKeyword.trim(), { tag: activeTag, sort, unanswered, page, size })
+      ? api.search(debouncedKeyword.trim(), { tag: activeTag, sort, unanswered, bounty, page, size })
       : api.questions(page, size);
     promise
       .then((result) => {
@@ -104,6 +106,7 @@ export function QuestionListPage() {
     activeTag,
     sort,
     unanswered,
+    bounty,
     reloadKey,
     searchParams,
     setSearchParams,
@@ -140,7 +143,20 @@ export function QuestionListPage() {
   const showSkeleton = loading && data === null;
 
   return (
-    <div className="layout">
+    <>
+      {!me && (
+        <section className="welcome">
+          <div>
+            <h1>CampusOverflow</h1>
+            <p>把课程里的问题讲清楚：提问、回答、投票，找到一起学习的同学。</p>
+          </div>
+          <div className="welcome-actions">
+            <Link className="primary" to="/ask">我要提问</Link>
+            <Link to="/courses">浏览课程</Link>
+          </div>
+        </section>
+      )}
+      <div className="layout">
       <section>
         <div className="toolbar">
           <input placeholder="搜索问题（支持中文全文检索）" value={keyword}
@@ -155,6 +171,11 @@ export function QuestionListPage() {
             <input type="checkbox" checked={unanswered}
                    onChange={(e) => changeFilter(() => setUnanswered(e.target.checked))} />
             仅看未回答
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={bounty}
+                   onChange={(e) => changeFilter(() => setBounty(e.target.checked))} />
+            仅看悬赏
           </label>
           {me && <Link className="primary" to="/ask">我要提问</Link>}
         </div>
@@ -184,6 +205,9 @@ export function QuestionListPage() {
                     <Link className="qtitle" to={`/questions/${q.id}`}>{q.title}</Link>
                     <p className="excerpt">{q.excerpt}</p>
                     <div className="tagrow">
+                      {'bountyOpen' in q && q.bountyOpen && (
+                        <span className="tag bounty-badge">悬赏</span>
+                      )}
                       {q.tags.map((t) => (
                         <button key={t} className="tag" onClick={() => changeFilter(() => setActiveTag(t))}>
                           {t}
@@ -199,7 +223,12 @@ export function QuestionListPage() {
             </ul>
 
             {data && data.items.length === 0 && (
-              <p className="muted">没有匹配的问题，换个关键词试试。</p>
+              <EmptyState
+                icon="🔍"
+                title="没有匹配的问题"
+                hint="换个关键词，或清除筛选后再试。"
+                action={<button onClick={() => changeFilter(() => { setKeyword(''); setActiveTag(undefined); setUnanswered(false); setBounty(false); })}>清除筛选</button>}
+              />
             )}
 
             {data && data.total > 0 && (
@@ -216,7 +245,10 @@ export function QuestionListPage() {
       </section>
 
       <aside>
-        <h3>热门标签</h3>
+        <div className="side-title">
+          <h3>热门标签</h3>
+          <small>本周热门</small>
+        </div>
         <div className="tagrow">
           {tags.map((t) => (
             <button key={t.name} className="tag" onClick={() => changeFilter(() => setActiveTag(t.name))}>
@@ -225,6 +257,7 @@ export function QuestionListPage() {
           ))}
         </div>
       </aside>
-    </div>
+      </div>
+    </>
   );
 }
